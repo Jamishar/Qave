@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot.bot import get_bot
 from app.config import Settings, get_settings
 from app.database import async_session_maker, get_db
-from app.models import InviteToken, Transaction, User
+from app.models import Broadcast, InviteToken, Transaction, User
 from app.schemas import (
     AdminReportResponse,
     AdminStatsResponse,
@@ -22,13 +22,20 @@ from app.schemas import (
     AdminUsersPageResponse,
     BaristaItem,
     BroadcastAcceptedResponse,
+    BroadcastEditRequest,
+    BroadcastItem,
+    BroadcastsPageResponse,
     DailyReportRow,
     InviteCreateRequest,
     InviteCreateResponse,
     UsersExportResponse,
 )
 from app.security import require_roles
-from app.services.broadcast import run_broadcast
+from app.services.broadcast import (
+    delete_broadcast_messages,
+    edit_broadcast_messages,
+    run_broadcast,
+)
 from app.services.reports import PeriodType, build_period_report, build_report_xlsx
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -499,6 +506,7 @@ async def start_broadcast(
     text: str = Form(default=""),
     image: UploadFile | None = File(default=None),
     admin: User = Depends(admin_only),
+    db: AsyncSession = Depends(get_db),
 ) -> BroadcastAcceptedResponse:
     clean_text = text.strip()
     image_bytes: bytes | None = None
@@ -539,10 +547,21 @@ async def start_broadcast(
             detail="Текст сообщения в Telegram не может быть длиннее 4096 символов",
         )
 
+    broadcast = Broadcast(
+        admin_id=admin.id,
+        text=clean_text,
+        has_image=bool(image_bytes),
+        status="sending",
+    )
+    db.add(broadcast)
+    await db.commit()
+    await db.refresh(broadcast)
+
     task = asyncio.create_task(
         run_broadcast(
             bot=get_bot(),
             session_maker=async_session_maker,
+            broadcast_id=broadcast.id,
             admin_telegram_id=admin.telegram_id,
             text=clean_text,
             image_bytes=image_bytes,
@@ -553,3 +572,148 @@ async def start_broadcast(
     task.add_done_callback(_background_tasks.discard)
 
     return BroadcastAcceptedResponse()
+
+
+@router.get("/broadcasts", response_model=BroadcastsPageResponse)
+async def list_broadcasts(
+    limit: int = Query(default=7, ge=1, le=50),
+    offset: int = Query(default=0, ge=0),
+    date_from: date | None = Query(default=None),
+    date_to: date | None = Query(default=None),
+    _admin: User = Depends(admin_only),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> BroadcastsPageResponse:
+    conditions = [Broadcast.status != "deleting"]
+
+    if date_from is not None:
+        start_utc = datetime(
+            date_from.year, date_from.month, date_from.day, 0, 0, 0, tzinfo=settings.tz
+        ).astimezone(timezone.utc)
+        conditions.append(Broadcast.created_at >= start_utc)
+
+    if date_to is not None:
+        end_utc = (
+            datetime(date_to.year, date_to.month, date_to.day, 0, 0, 0, tzinfo=settings.tz)
+            + timedelta(days=1)
+        ).astimezone(timezone.utc)
+        conditions.append(Broadcast.created_at < end_utc)
+
+    total = (
+        await db.execute(select(func.count(Broadcast.id)).where(*conditions))
+    ).scalar_one()
+
+    rows = (
+        await db.execute(
+            select(Broadcast)
+            .where(*conditions)
+            .order_by(Broadcast.created_at.desc(), Broadcast.id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+    ).scalars().all()
+
+    return BroadcastsPageResponse(
+        total=total,
+        limit=limit,
+        offset=offset,
+        items=[
+            BroadcastItem(
+                id=b.id,
+                text=b.text,
+                has_image=b.has_image,
+                delivered_count=b.delivered_count,
+                blocked_count=b.blocked_count,
+                status=b.status,
+                created_at=b.created_at,
+                updated_at=b.updated_at,
+            )
+            for b in rows
+        ],
+    )
+
+
+@router.patch("/broadcasts/{broadcast_id}", response_model=BroadcastItem)
+async def update_broadcast(
+    broadcast_id: int,
+    payload: BroadcastEditRequest,
+    admin: User = Depends(admin_only),
+    db: AsyncSession = Depends(get_db),
+) -> BroadcastItem:
+    res = await db.execute(select(Broadcast).where(Broadcast.id == broadcast_id))
+    broadcast = res.scalar_one_or_none()
+    if broadcast is None or broadcast.status == "deleting":
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Рассылка не найдена")
+
+    clean_text = payload.text.strip()
+    if not broadcast.has_image and not clean_text:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Текст сообщения не может быть пустым",
+        )
+    if broadcast.has_image and len(clean_text) > 1024:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Подпись к изображению не может быть длиннее 1024 символов",
+        )
+
+    broadcast.text = clean_text
+    broadcast.updated_at = datetime.now(timezone.utc)
+    await db.commit()
+    await db.refresh(broadcast)
+
+    task = asyncio.create_task(
+        edit_broadcast_messages(
+            bot=get_bot(),
+            session_maker=async_session_maker,
+            broadcast_id=broadcast.id,
+            has_image=broadcast.has_image,
+            new_text=clean_text,
+            admin_telegram_id=admin.telegram_id,
+        )
+    )
+    _background_tasks.add(task)
+    task.add_done_callback(_background_tasks.discard)
+
+    return BroadcastItem(
+        id=broadcast.id,
+        text=broadcast.text,
+        has_image=broadcast.has_image,
+        delivered_count=broadcast.delivered_count,
+        blocked_count=broadcast.blocked_count,
+        status=broadcast.status,
+        created_at=broadcast.created_at,
+        updated_at=broadcast.updated_at,
+    )
+
+
+@router.delete(
+    "/broadcasts/{broadcast_id}",
+    response_model=BroadcastAcceptedResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def remove_broadcast(
+    broadcast_id: int,
+    admin: User = Depends(admin_only),
+    db: AsyncSession = Depends(get_db),
+) -> BroadcastAcceptedResponse:
+    res = await db.execute(select(Broadcast).where(Broadcast.id == broadcast_id))
+    broadcast = res.scalar_one_or_none()
+    if broadcast is None or broadcast.status == "deleting":
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Рассылка не найдена")
+
+    broadcast.status = "deleting"
+    await db.commit()
+
+    task = asyncio.create_task(
+        delete_broadcast_messages(
+            bot=get_bot(),
+            session_maker=async_session_maker,
+            broadcast_id=broadcast.id,
+            admin_telegram_id=admin.telegram_id,
+        )
+    )
+    _background_tasks.add(task)
+    task.add_done_callback(_background_tasks.discard)
+
+    return BroadcastAcceptedResponse(message="Удаление сообщений запущено в фоне")

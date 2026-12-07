@@ -5,6 +5,8 @@ import type {
   AdminStats,
   AdminUsersPage,
   BaristaItem,
+  BroadcastItem,
+  BroadcastsPage,
   ClientFilter,
   InviteCreateResponse,
   QRTokenResponse,
@@ -159,4 +161,22 @@ export const api = {
       body: formData,
     });
   },
+  getBroadcasts: (limit = 7, offset = 0, dateFrom = "", dateTo = "") => {
+    const params = new URLSearchParams({
+      limit: String(limit),
+      offset: String(offset),
+    });
+    if (dateFrom) params.set("date_from", dateFrom);
+    if (dateTo) params.set("date_to", dateTo);
+    return request<BroadcastsPage>(`/api/admin/broadcasts?${params.toString()}`);
+  },
+  editBroadcast: (id: number, text: string) =>
+    request<BroadcastItem>(`/api/admin/broadcasts/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ text }),
+    }),
+  deleteBroadcast: (id: number) =>
+    request<{ status: string; message: string }>(`/api/admin/broadcasts/${id}`, {
+      method: "DELETE",
+    }),
 };

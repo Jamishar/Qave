@@ -96,3 +96,21 @@ export interface InviteCreateResponse {
   invite_url: string;
   expires_at: string;
 }
+
+export interface BroadcastItem {
+  id: number;
+  text: string;
+  has_image: boolean;
+  delivered_count: number;
+  blocked_count: number;
+  status: string;
+  created_at: string;
+  updated_at: string | null;
+}
+
+export interface BroadcastsPage {
+  total: number;
+  limit: number;
+  offset: number;
+  items: BroadcastItem[];
+}

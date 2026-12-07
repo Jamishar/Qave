@@ -734,6 +734,43 @@ body {
   gap: 10px;
 }
 
+.date-range-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.broadcast-card {
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.broadcast-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--hint);
+}
+
+.broadcast-text {
+  font-size: 14px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.broadcast-actions {
+  display: flex;
+  gap: 8px;
+}
+
 .app-footer {
   margin-top: auto;
   padding-top: 8px;

@@ -116,3 +116,25 @@ class InviteCreateResponse(BaseModel):
 class BroadcastAcceptedResponse(BaseModel):
     status: str = "accepted"
     message: str = "Рассылка запущена в фоне"
+
+
+class BroadcastItem(BaseModel):
+    id: int
+    text: str
+    has_image: bool
+    delivered_count: int
+    blocked_count: int
+    status: str
+    created_at: datetime
+    updated_at: datetime | None = None
+
+
+class BroadcastsPageResponse(BaseModel):
+    total: int
+    limit: int
+    offset: int
+    items: list[BroadcastItem]
+
+
+class BroadcastEditRequest(BaseModel):
+    text: str = Field(default="", max_length=4096)
