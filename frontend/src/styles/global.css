@@ -728,6 +728,12 @@ body {
   gap: 2px;
 }
 
+.period-pickers {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 10px;
+}
+
 .app-footer {
   margin-top: auto;
   padding-top: 8px;

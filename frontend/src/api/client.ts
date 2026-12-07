@@ -62,10 +62,29 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await res.json()) as T;
 }
 
-function buildReportQuery(period: ReportPeriod, date?: string): string {
-  const params = new URLSearchParams({ period });
-  if (period === "day" && date) {
-    params.set("date", date);
+export interface ReportQueryParams {
+  period: ReportPeriod;
+  date?: string;
+  year?: number;
+  month?: number;
+  quarter?: number;
+}
+
+function buildReportQuery(q: ReportQueryParams): string {
+  const params = new URLSearchParams({ period: q.period });
+  if (q.period === "day" && q.date) {
+    params.set("date", q.date);
+  }
+  if (q.period === "month") {
+    if (q.year) params.set("year", String(q.year));
+    if (q.month) params.set("month", String(q.month));
+  }
+  if (q.period === "quarter") {
+    if (q.year) params.set("year", String(q.year));
+    if (q.quarter) params.set("quarter", String(q.quarter));
+  }
+  if (q.period === "year" && q.year) {
+    params.set("year", String(q.year));
   }
   return params.toString();
 }
@@ -91,11 +110,11 @@ export const api = {
     }),
 
   getStats: () => request<AdminStats>("/api/admin/stats"),
-  getReport: (period: ReportPeriod, date?: string) =>
-    request<AdminReport>(`/api/admin/report?${buildReportQuery(period, date)}`),
-  exportReport: (period: ReportPeriod, date?: string) =>
+  getReport: (q: ReportQueryParams) =>
+    request<AdminReport>(`/api/admin/report?${buildReportQuery(q)}`),
+  exportReport: (q: ReportQueryParams) =>
     request<{ status: string; message: string }>(
-      `/api/admin/report/export?${buildReportQuery(period, date)}`,
+      `/api/admin/report/export?${buildReportQuery(q)}`,
       { method: "POST" }
     ),
 

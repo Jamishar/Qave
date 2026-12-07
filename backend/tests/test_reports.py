@@ -61,9 +61,17 @@ async def test_period_reports_day_month_and_all(db_session: AsyncSession):
     assert month_rep.redeems == 1
     assert len(month_rep.daily) == 2
 
-    quarter_rep = await build_period_report(db_session, "quarter", None, tz, now_utc=now)
+    quarter_rep = await build_period_report(db_session, "quarter", None, tz, now_utc=now, year=2026, quarter=4)
     assert quarter_rep.stamps == 3
     assert len(quarter_rep.daily) == 3
+
+    nov_rep = await build_period_report(db_session, "month", None, tz, now_utc=now, year=2026, month=11)
+    assert nov_rep.stamps == 1
+    assert nov_rep.label == "Ноябрь 2026"
+
+    prev_year_rep = await build_period_report(db_session, "year", None, tz, now_utc=now, year=2025)
+    assert prev_year_rep.stamps == 0
+    assert prev_year_rep.label == "Год 2025"
 
     csv_text = build_report_csv(month_rep).decode("utf-8-sig")
     assert "2026-12-07;1;1;1" in csv_text

@@ -25,6 +25,37 @@ const CLIENT_FILTERS: { id: ClientFilter; label: string }[] = [
   { id: "blocked", label: "Блок" },
 ];
 
+const MONTHS_RU = [
+  { value: 1, label: "Январь" },
+  { value: 2, label: "Февраль" },
+  { value: 3, label: "Март" },
+  { value: 4, label: "Апрель" },
+  { value: 5, label: "Май" },
+  { value: 6, label: "Июнь" },
+  { value: 7, label: "Июль" },
+  { value: 8, label: "Август" },
+  { value: 9, label: "Сентябрь" },
+  { value: 10, label: "Октябрь" },
+  { value: 11, label: "Ноябрь" },
+  { value: 12, label: "Декабрь" },
+];
+
+const QUARTERS_RU = [
+  { value: 1, label: "Q1 (Янв–Мар)" },
+  { value: 2, label: "Q2 (Апр–Июн)" },
+  { value: 3, label: "Q3 (Июл–Сен)" },
+  { value: 4, label: "Q4 (Окт–Дек)" },
+];
+
+function getAvailableYears(): number[] {
+  const currentYear = new Date().getFullYear();
+  const years: number[] = [];
+  for (let y = currentYear; y >= currentYear - 3; y -= 1) {
+    years.push(y);
+  }
+  return years;
+}
+
 type SubTab = "reports" | "clients";
 
 function getTodayIso(): string {
@@ -66,10 +97,17 @@ export function AdminDatabase({ onBack }: Props) {
   const [subTab, setSubTab] = useState<SubTab>("reports");
 
   // Отчёты по периодам
+  const now = new Date();
   const [period, setPeriod] = useState<ReportPeriod>("month");
   const [selectedDate, setSelectedDate] = useState<string>(getTodayIso);
+  const [selectedYear, setSelectedYear] = useState<number>(now.getFullYear());
+  const [selectedMonth, setSelectedMonth] = useState<number>(now.getMonth() + 1);
+  const [selectedQuarter, setSelectedQuarter] = useState<number>(
+    Math.floor(now.getMonth() / 3) + 1
+  );
   const [report, setReport] = useState<AdminReport | null>(null);
   const [loadingReport, setLoadingReport] = useState(true);
+  const years = getAvailableYears();
 
   // Список клиентов
   const [page, setPage] = useState<AdminUsersPage | null>(null);
@@ -88,14 +126,20 @@ export function AdminDatabase({ onBack }: Props) {
     setLoadingReport(true);
     setError(null);
     try {
-      const data = await api.getReport(period, period === "day" ? selectedDate : undefined);
+      const data = await api.getReport({
+        period,
+        date: selectedDate,
+        year: selectedYear,
+        month: selectedMonth,
+        quarter: selectedQuarter,
+      });
       setReport(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Не удалось загрузить отчёт");
     } finally {
       setLoadingReport(false);
     }
-  }, [period, selectedDate]);
+  }, [period, selectedDate, selectedYear, selectedMonth, selectedQuarter]);
 
   const loadUsers = useCallback(async () => {
     setLoadingUsers(true);
@@ -132,7 +176,13 @@ export function AdminDatabase({ onBack }: Props) {
     try {
       const res =
         subTab === "reports"
-          ? await api.exportReport(period, period === "day" ? selectedDate : undefined)
+          ? await api.exportReport({
+              period,
+              date: selectedDate,
+              year: selectedYear,
+              month: selectedMonth,
+              quarter: selectedQuarter,
+            })
           : await api.exportUsers();
       setNotice(res.message || "Файл отправлен в чат с ботом");
     } catch (err) {
@@ -221,6 +271,89 @@ export function AdminDatabase({ onBack }: Props) {
                 max={getTodayIso()}
                 onChange={(e) => setSelectedDate(e.target.value)}
               />
+            </label>
+          )}
+
+          {period === "month" && (
+            <div className="period-pickers">
+              <label className="field-label">
+                Месяц
+                <select
+                  className="input"
+                  value={selectedMonth}
+                  onChange={(e) => setSelectedMonth(Number(e.target.value))}
+                >
+                  {MONTHS_RU.map((m) => (
+                    <option key={m.value} value={m.value}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field-label">
+                Год
+                <select
+                  className="input"
+                  value={selectedYear}
+                  onChange={(e) => setSelectedYear(Number(e.target.value))}
+                >
+                  {years.map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
+
+          {period === "quarter" && (
+            <div className="period-pickers">
+              <label className="field-label">
+                Квартал
+                <select
+                  className="input"
+                  value={selectedQuarter}
+                  onChange={(e) => setSelectedQuarter(Number(e.target.value))}
+                >
+                  {QUARTERS_RU.map((q) => (
+                    <option key={q.value} value={q.value}>
+                      {q.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field-label">
+                Год
+                <select
+                  className="input"
+                  value={selectedYear}
+                  onChange={(e) => setSelectedYear(Number(e.target.value))}
+                >
+                  {years.map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
+
+          {period === "year" && (
+            <label className="field-label">
+              Выберите год
+              <select
+                className="input"
+                value={selectedYear}
+                onChange={(e) => setSelectedYear(Number(e.target.value))}
+              >
+                {years.map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </select>
             </label>
           )}
 

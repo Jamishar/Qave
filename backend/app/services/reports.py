@@ -42,11 +42,38 @@ def _as_utc(dt: datetime) -> datetime:
     return dt.astimezone(timezone.utc)
 
 
+MONTH_NAMES_RU = [
+    "",
+    "Январь",
+    "Февраль",
+    "Март",
+    "Апрель",
+    "Май",
+    "Июнь",
+    "Июль",
+    "Август",
+    "Сентябрь",
+    "Октябрь",
+    "Ноябрь",
+    "Декабрь",
+]
+
+QUARTER_LABELS_RU = {
+    1: "Q1 (Янв–Мар)",
+    2: "Q2 (Апр–Июн)",
+    3: "Q3 (Июл–Сен)",
+    4: "Q4 (Окт–Дек)",
+}
+
+
 def resolve_period_bounds(
     period: PeriodType,
     target_date: date | None,
     tz: ZoneInfo,
     now_utc: datetime | None = None,
+    year: int | None = None,
+    month: int | None = None,
+    quarter: int | None = None,
 ) -> tuple[datetime | None, datetime | None, str]:
     now_local = (_as_utc(now_utc) if now_utc else datetime.now(timezone.utc)).astimezone(tz)
 
@@ -61,29 +88,44 @@ def resolve_period_bounds(
         )
 
     if period == "month":
-        start_local = datetime(now_local.year, now_local.month, 1, 0, 0, 0, tzinfo=tz)
+        y = year or now_local.year
+        m = month or now_local.month
+        start_local = datetime(y, m, 1, 0, 0, 0, tzinfo=tz)
+        end_local = (
+            datetime(y + 1, 1, 1, 0, 0, 0, tzinfo=tz)
+            if m == 12
+            else datetime(y, m + 1, 1, 0, 0, 0, tzinfo=tz)
+        )
         return (
             start_local.astimezone(timezone.utc),
-            None,
-            f"Месяц (с {start_local.strftime('%d.%m.%Y')})",
+            end_local.astimezone(timezone.utc),
+            f"{MONTH_NAMES_RU[m]} {y}",
         )
 
     if period == "quarter":
-        quarter_idx = (now_local.month - 1) // 3
-        first_month = quarter_idx * 3 + 1
-        start_local = datetime(now_local.year, first_month, 1, 0, 0, 0, tzinfo=tz)
+        y = year or now_local.year
+        q = quarter or ((now_local.month - 1) // 3 + 1)
+        first_month = (q - 1) * 3 + 1
+        start_local = datetime(y, first_month, 1, 0, 0, 0, tzinfo=tz)
+        end_local = (
+            datetime(y + 1, 1, 1, 0, 0, 0, tzinfo=tz)
+            if q == 4
+            else datetime(y, first_month + 3, 1, 0, 0, 0, tzinfo=tz)
+        )
         return (
             start_local.astimezone(timezone.utc),
-            None,
-            f"Квартал Q{quarter_idx + 1} {now_local.year}",
+            end_local.astimezone(timezone.utc),
+            f"{QUARTER_LABELS_RU[q]} {y}",
         )
 
     if period == "year":
-        start_local = datetime(now_local.year, 1, 1, 0, 0, 0, tzinfo=tz)
+        y = year or now_local.year
+        start_local = datetime(y, 1, 1, 0, 0, 0, tzinfo=tz)
+        end_local = datetime(y + 1, 1, 1, 0, 0, 0, tzinfo=tz)
         return (
             start_local.astimezone(timezone.utc),
-            None,
-            f"Год {now_local.year}",
+            end_local.astimezone(timezone.utc),
+            f"Год {y}",
         )
 
     return None, None, "За всё время"
@@ -95,8 +137,19 @@ async def build_period_report(
     target_date: date | None,
     tz: ZoneInfo,
     now_utc: datetime | None = None,
+    year: int | None = None,
+    month: int | None = None,
+    quarter: int | None = None,
 ) -> PeriodReport:
-    start_utc, end_utc, label = resolve_period_bounds(period, target_date, tz, now_utc=now_utc)
+    start_utc, end_utc, label = resolve_period_bounds(
+        period,
+        target_date,
+        tz,
+        now_utc=now_utc,
+        year=year,
+        month=month,
+        quarter=quarter,
+    )
 
     tx_stmt = select(Transaction.client_id, Transaction.action, Transaction.created_at)
     if start_utc is not None:

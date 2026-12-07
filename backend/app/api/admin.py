@@ -110,11 +110,22 @@ async def get_stats(
 async def get_report(
     period: PeriodType = Query(default="month"),
     target_date: date | None = Query(default=None, alias="date"),
+    year: int | None = Query(default=None, ge=2020, le=2100),
+    month: int | None = Query(default=None, ge=1, le=12),
+    quarter: int | None = Query(default=None, ge=1, le=4),
     _admin: User = Depends(admin_only),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> AdminReportResponse:
-    report = await build_period_report(db, period=period, target_date=target_date, tz=settings.tz)
+    report = await build_period_report(
+        db,
+        period=period,
+        target_date=target_date,
+        tz=settings.tz,
+        year=year,
+        month=month,
+        quarter=quarter,
+    )
     return AdminReportResponse(
         period=report.period,
         label=report.label,
@@ -138,6 +149,9 @@ async def get_report(
 async def export_report_csv(
     period: PeriodType = Query(default="month"),
     target_date: date | None = Query(default=None, alias="date"),
+    year: int | None = Query(default=None, ge=2020, le=2100),
+    month: int | None = Query(default=None, ge=1, le=12),
+    quarter: int | None = Query(default=None, ge=1, le=4),
     admin: User = Depends(admin_only),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
@@ -149,7 +163,15 @@ async def export_report_csv(
             detail="Бот не настроен — невозможно отправить файл",
         )
 
-    report = await build_period_report(db, period=period, target_date=target_date, tz=settings.tz)
+    report = await build_period_report(
+        db,
+        period=period,
+        target_date=target_date,
+        tz=settings.tz,
+        year=year,
+        month=month,
+        quarter=quarter,
+    )
     xlsx_bytes = build_report_xlsx(report)
     stamp = datetime.now(settings.tz).strftime("%Y-%m-%d_%H-%M")
     filename = f"qave_report_{period}_{stamp}.xlsx"
