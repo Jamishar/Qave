@@ -90,3 +90,4 @@ cd backend
 5. Для боевого запуска переключи в Render (или в `render.yaml`):
    - Web Service: `free` → `starter` ($7/мес)
    - PostgreSQL: `free` → `basic-256mb` ($6/мес)
+# Qave
