@@ -2,11 +2,11 @@ import asyncio
 import csv
 import io
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from aiogram.types import BufferedInputFile
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
-from sqlalchemy import distinct, func, select
+from sqlalchemy import case, distinct, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot.bot import get_bot
@@ -14,17 +14,20 @@ from app.config import Settings, get_settings
 from app.database import async_session_maker, get_db
 from app.models import InviteToken, Transaction, User
 from app.schemas import (
+    AdminReportResponse,
     AdminStatsResponse,
     AdminUserItem,
     AdminUsersPageResponse,
     BaristaItem,
     BroadcastAcceptedResponse,
+    DailyReportRow,
     InviteCreateRequest,
     InviteCreateResponse,
     UsersExportResponse,
 )
 from app.security import require_roles
 from app.services.broadcast import run_broadcast
+from app.services.reports import PeriodType, build_period_report, build_report_csv
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 admin_only = require_roles("admin")
@@ -44,6 +47,17 @@ async def _get_bot_username() -> str:
     me = await bot.get_me()
     _cached_bot_username = me.username or "your_bot"
     return _cached_bot_username
+
+
+def _display_name(u: User) -> str:
+    parts = [p for p in (u.first_name, u.last_name) if p]
+    if parts:
+        return " ".join(parts)
+    if u.barista_name:
+        return u.barista_name
+    if u.username:
+        return f"@{u.username}"
+    return f"Клиент #{u.id}"
 
 
 @router.get("/stats", response_model=AdminStatsResponse)
@@ -90,19 +104,137 @@ async def get_stats(
     )
 
 
+@router.get("/report", response_model=AdminReportResponse)
+async def get_report(
+    period: PeriodType = Query(default="month"),
+    target_date: date | None = Query(default=None, alias="date"),
+    _admin: User = Depends(admin_only),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> AdminReportResponse:
+    report = await build_period_report(db, period=period, target_date=target_date, tz=settings.tz)
+    return AdminReportResponse(
+        period=report.period,
+        label=report.label,
+        unique_clients=report.unique_clients,
+        new_users=report.new_users,
+        stamps=report.stamps,
+        redeems=report.redeems,
+        daily=[
+            DailyReportRow(
+                date=row.date,
+                unique_clients=row.unique_clients,
+                stamps=row.stamps,
+                redeems=row.redeems,
+            )
+            for row in report.daily
+        ],
+    )
+
+
+@router.post("/report/export", response_model=UsersExportResponse)
+async def export_report_csv(
+    period: PeriodType = Query(default="month"),
+    target_date: date | None = Query(default=None, alias="date"),
+    admin: User = Depends(admin_only),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> UsersExportResponse:
+    bot = get_bot()
+    if bot is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Бот не настроен — невозможно отправить файл",
+        )
+
+    report = await build_period_report(db, period=period, target_date=target_date, tz=settings.tz)
+    csv_bytes = build_report_csv(report)
+    stamp = datetime.now(settings.tz).strftime("%Y-%m-%d_%H-%M")
+    filename = f"qave_report_{period}_{stamp}.csv"
+
+    try:
+        await bot.send_document(
+            chat_id=admin.telegram_id,
+            document=BufferedInputFile(csv_bytes, filename=filename),
+            caption=(
+                f"Отчёт Qave — {report.label}\n"
+                f"Гостей: {report.unique_clients} | Штампов: {report.stamps} | Бесплатных кофе: {report.redeems}"
+            ),
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Не удалось отправить файл в чат с ботом. Проверьте, что бот не заблокирован.",
+        ) from exc
+
+    return UsersExportResponse()
+
+
 @router.get("/users", response_model=AdminUsersPageResponse)
 async def list_users(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
+    search: str = Query(default=""),
+    filter_by: str = Query(default="all", alias="filter"),
     _admin: User = Depends(admin_only),
     db: AsyncSession = Depends(get_db),
 ) -> AdminUsersPageResponse:
-    total = (await db.execute(select(func.count(User.id)))).scalar_one()
+    tx_agg = (
+        select(
+            Transaction.client_id.label("client_id"),
+            func.sum(case((Transaction.action == "stamp", 1), else_=0)).label("total_stamps"),
+            func.max(Transaction.created_at).label("last_visit_at"),
+        )
+        .group_by(Transaction.client_id)
+        .subquery()
+    )
+
+    conditions = []
+    q = search.strip()
+    if q:
+        pattern = f"%{q}%"
+        search_conds = [
+            User.first_name.ilike(pattern),
+            User.last_name.ilike(pattern),
+            User.username.ilike(pattern),
+            User.barista_name.ilike(pattern),
+        ]
+        if q.isdigit():
+            search_conds.append(User.telegram_id == int(q))
+        conditions.append(or_(*search_conds))
+
+    if filter_by == "free":
+        conditions.append(User.free_coffees > 0)
+    elif filter_by == "blocked":
+        conditions.append(User.is_blocked.is_(True))
+    elif filter_by == "inactive":
+        cutoff = datetime.now(timezone.utc) - timedelta(days=14)
+        conditions.append(tx_agg.c.last_visit_at <= cutoff)
+
+    base_from = select(
+        User,
+        func.coalesce(tx_agg.c.total_stamps, 0).label("total_stamps"),
+        tx_agg.c.last_visit_at.label("last_visit_at"),
+    ).outerjoin(tx_agg, User.id == tx_agg.c.client_id)
+
+    count_stmt = select(func.count(User.id)).select_from(User).outerjoin(
+        tx_agg, User.id == tx_agg.c.client_id
+    )
+    if conditions:
+        base_from = base_from.where(*conditions)
+        count_stmt = count_stmt.where(*conditions)
+
+    total = (await db.execute(count_stmt)).scalar_one()
     rows = (
         await db.execute(
-            select(User).order_by(User.id.desc()).limit(limit).offset(offset)
+            base_from.order_by(
+                tx_agg.c.last_visit_at.desc().nullslast(),
+                User.id.desc(),
+            )
+            .limit(limit)
+            .offset(offset)
         )
-    ).scalars().all()
+    ).all()
 
     return AdminUsersPageResponse(
         total=total,
@@ -112,13 +244,19 @@ async def list_users(
             AdminUserItem(
                 id=u.id,
                 telegram_id=u.telegram_id,
+                first_name=u.first_name,
+                last_name=u.last_name,
+                username=u.username,
                 role=u.role,
                 barista_name=u.barista_name,
                 stamps_count=u.stamps_count,
                 free_coffees=u.free_coffees,
+                total_stamps=int(total_stamps or 0),
+                last_visit_at=last_visit_at,
+                created_at=u.created_at,
                 is_blocked=u.is_blocked,
             )
-            for u in rows
+            for u, total_stamps, last_visit_at in rows
         ],
     )
 
@@ -136,36 +274,80 @@ async def export_users_csv(
             detail="Бот не настроен — невозможно отправить файл",
         )
 
-    rows = (await db.execute(select(User).order_by(User.id.asc()))).scalars().all()
+    tx_agg = (
+        select(
+            Transaction.client_id.label("client_id"),
+            func.sum(case((Transaction.action == "stamp", 1), else_=0)).label("total_stamps"),
+            func.max(Transaction.created_at).label("last_visit_at"),
+        )
+        .group_by(Transaction.client_id)
+        .subquery()
+    )
+
+    rows = (
+        await db.execute(
+            select(
+                User,
+                func.coalesce(tx_agg.c.total_stamps, 0).label("total_stamps"),
+                tx_agg.c.last_visit_at.label("last_visit_at"),
+            )
+            .outerjoin(tx_agg, User.id == tx_agg.c.client_id)
+            .order_by(User.id.asc())
+        )
+    ).all()
 
     buf = io.StringIO()
-    buf.write("\ufeff")  # UTF-8 BOM для корректного открытия кириллицы в Excel
+    buf.write("\ufeff")
     writer = csv.writer(buf)
     writer.writerow(
-        ["id", "telegram_id", "role", "barista_name", "stamps_count", "free_coffees", "is_blocked"]
+        [
+            "Имя",
+            "Username",
+            "Роль",
+            "Штампы",
+            "Бесплатных кофе",
+            "Всего покупок",
+            "Последний визит",
+            "Дата регистрации",
+            "Статус",
+            "Telegram ID",
+        ]
     )
-    for u in rows:
+    for u, total_stamps, last_visit_at in rows:
+        last_visit_str = (
+            last_visit_at.astimezone(settings.tz).strftime("%Y-%m-%d %H:%M")
+            if last_visit_at
+            else ""
+        )
+        created_str = (
+            u.created_at.astimezone(settings.tz).strftime("%Y-%m-%d %H:%M")
+            if u.created_at
+            else ""
+        )
         writer.writerow(
             [
-                u.id,
-                u.telegram_id,
+                _display_name(u),
+                f"@{u.username}" if u.username else "",
                 u.role,
-                u.barista_name or "",
                 u.stamps_count,
                 u.free_coffees,
-                "yes" if u.is_blocked else "no",
+                int(total_stamps or 0),
+                last_visit_str,
+                created_str,
+                "Заблокировал бота" if u.is_blocked else "Активен",
+                u.telegram_id,
             ]
         )
 
     csv_bytes = buf.getvalue().encode("utf-8")
     date_str = datetime.now(settings.tz).strftime("%Y-%m-%d_%H-%M")
-    filename = f"qave_users_{date_str}.csv"
+    filename = f"qave_clients_{date_str}.csv"
 
     try:
         await bot.send_document(
             chat_id=admin.telegram_id,
             document=BufferedInputFile(csv_bytes, filename=filename),
-            caption=f"Выгрузка базы пользователей ({len(rows)} записей)",
+            caption=f"Выгрузка базы клиентов ({len(rows)} записей)",
         )
     except Exception as exc:
         raise HTTPException(
@@ -178,16 +360,25 @@ async def export_users_csv(
 
 @router.get("/baristas", response_model=list[BaristaItem])
 async def list_baristas(
-    _admin: User = Depends(admin_only),
+    admin: User = Depends(admin_only),
     db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> list[BaristaItem]:
     res = await db.execute(
-        select(User).where(User.role == "barista").order_by(User.id.asc())
+        select(User)
+        .where(User.role.in_(["barista", "admin"]))
+        .order_by(case((User.role == "admin", 0), else_=1), User.id.asc())
     )
-    baristas = res.scalars().all()
+    staff = res.scalars().all()
     return [
-        BaristaItem(id=b.id, telegram_id=b.telegram_id, barista_name=b.barista_name)
-        for b in baristas
+        BaristaItem(
+            id=u.id,
+            telegram_id=u.telegram_id,
+            role=u.role,  # type: ignore[arg-type]
+            barista_name=u.barista_name or _display_name(u),
+            is_protected=(u.telegram_id in settings.admin_ids or u.id == admin.id),
+        )
+        for u in staff
     ]
 
 
@@ -202,7 +393,7 @@ async def create_invite(
     if not barista_name:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Укажите имя бармена",
+            detail="Укажите имя сотрудника",
         )
 
     token = secrets.token_urlsafe(24)
@@ -210,6 +401,7 @@ async def create_invite(
 
     invite = InviteToken(
         token=token,
+        role=payload.role,
         barista_name=barista_name,
         is_used=False,
         expires_at=expires_at,
@@ -218,10 +410,12 @@ async def create_invite(
     await db.commit()
 
     bot_username = await _get_bot_username()
-    invite_url = f"https://t.me/{bot_username}?start=barista_{token}"
+    prefix = "admin" if payload.role == "admin" else "barista"
+    invite_url = f"https://t.me/{bot_username}?start={prefix}_{token}"
 
     return InviteCreateResponse(
         token=token,
+        role=payload.role,
         barista_name=barista_name,
         invite_url=invite_url,
         expires_at=expires_at,
@@ -231,17 +425,23 @@ async def create_invite(
 @router.delete("/baristas/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def demote_barista(
     user_id: int,
-    _admin: User = Depends(admin_only),
+    admin: User = Depends(admin_only),
     db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> None:
     res = await db.execute(select(User).where(User.id == user_id))
     user = res.scalar_one_or_none()
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Пользователь не найден")
-    if user.role == "admin":
+    if user.id == admin.id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Нельзя разжаловать администратора",
+            detail="Нельзя разжаловать самого себя",
+        )
+    if user.telegram_id in settings.admin_ids:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Нельзя разжаловать главного администратора",
         )
     user.role = "client"
     user.barista_name = None

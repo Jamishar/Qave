@@ -66,14 +66,33 @@ def validate_init_data(
     return user_data
 
 
-async def _get_or_create_user(db: AsyncSession, telegram_id: int, settings: Settings) -> User:
+def _trim(value: object, limit: int) -> str | None:
+    if not isinstance(value, str):
+        return None
+    cleaned = value.strip()
+    return cleaned[:limit] if cleaned else None
+
+
+async def _get_or_create_user(
+    db: AsyncSession,
+    telegram_id: int,
+    settings: Settings,
+    tg_user: dict | None = None,
+) -> User:
     result = await db.execute(select(User).where(User.telegram_id == telegram_id))
     user = result.scalar_one_or_none()
     is_env_admin = telegram_id in settings.admin_ids
 
+    first_name = _trim(tg_user.get("first_name"), 128) if tg_user else None
+    last_name = _trim(tg_user.get("last_name"), 128) if tg_user else None
+    username = _trim(tg_user.get("username"), 64) if tg_user else None
+
     if user is None:
         user = User(
             telegram_id=telegram_id,
+            first_name=first_name,
+            last_name=last_name,
+            username=username,
             role="admin" if is_env_admin else "client",
             is_blocked=False,
         )
@@ -86,6 +105,16 @@ async def _get_or_create_user(db: AsyncSession, telegram_id: int, settings: Sett
     if is_env_admin and user.role != "admin":
         user.role = "admin"
         changed = True
+    if tg_user is not None:
+        if user.first_name != first_name:
+            user.first_name = first_name
+            changed = True
+        if user.last_name != last_name:
+            user.last_name = last_name
+            changed = True
+        if user.username != username:
+            user.username = username
+            changed = True
     if changed:
         await db.commit()
         await db.refresh(user)
@@ -118,7 +147,7 @@ async def get_current_user(
             detail=f"Невалидный initData: {exc}",
         ) from exc
 
-    return await _get_or_create_user(db, int(tg_user["id"]), settings)
+    return await _get_or_create_user(db, int(tg_user["id"]), settings, tg_user=tg_user)
 
 
 def require_roles(*allowed_roles: str) -> Callable:

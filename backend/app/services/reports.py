@@ -1,0 +1,168 @@
+import csv
+import io
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
+from typing import Literal
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models import Transaction, User
+
+PeriodType = Literal["day", "month", "quarter", "year", "all"]
+
+
+@dataclass
+class DailyRow:
+    date: str  # YYYY-MM-DD in local tz
+    unique_clients: int
+    stamps: int
+    redeems: int
+
+
+@dataclass
+class PeriodReport:
+    period: PeriodType
+    label: str
+    unique_clients: int
+    new_users: int
+    stamps: int
+    redeems: int
+    daily: list[DailyRow]
+
+
+def _as_utc(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def resolve_period_bounds(
+    period: PeriodType,
+    target_date: date | None,
+    tz: ZoneInfo,
+    now_utc: datetime | None = None,
+) -> tuple[datetime | None, datetime | None, str]:
+    now_local = (_as_utc(now_utc) if now_utc else datetime.now(timezone.utc)).astimezone(tz)
+
+    if period == "day":
+        chosen = target_date or now_local.date()
+        start_local = datetime(chosen.year, chosen.month, chosen.day, 0, 0, 0, tzinfo=tz)
+        end_local = start_local + timedelta(days=1)
+        return (
+            start_local.astimezone(timezone.utc),
+            end_local.astimezone(timezone.utc),
+            chosen.strftime("%d.%m.%Y"),
+        )
+
+    if period == "month":
+        start_local = datetime(now_local.year, now_local.month, 1, 0, 0, 0, tzinfo=tz)
+        return (
+            start_local.astimezone(timezone.utc),
+            None,
+            f"Месяц (с {start_local.strftime('%d.%m.%Y')})",
+        )
+
+    if period == "quarter":
+        quarter_idx = (now_local.month - 1) // 3
+        first_month = quarter_idx * 3 + 1
+        start_local = datetime(now_local.year, first_month, 1, 0, 0, 0, tzinfo=tz)
+        return (
+            start_local.astimezone(timezone.utc),
+            None,
+            f"Квартал Q{quarter_idx + 1} {now_local.year}",
+        )
+
+    if period == "year":
+        start_local = datetime(now_local.year, 1, 1, 0, 0, 0, tzinfo=tz)
+        return (
+            start_local.astimezone(timezone.utc),
+            None,
+            f"Год {now_local.year}",
+        )
+
+    return None, None, "За всё время"
+
+
+async def build_period_report(
+    db: AsyncSession,
+    period: PeriodType,
+    target_date: date | None,
+    tz: ZoneInfo,
+    now_utc: datetime | None = None,
+) -> PeriodReport:
+    start_utc, end_utc, label = resolve_period_bounds(period, target_date, tz, now_utc=now_utc)
+
+    tx_stmt = select(Transaction.client_id, Transaction.action, Transaction.created_at)
+    if start_utc is not None:
+        tx_stmt = tx_stmt.where(Transaction.created_at >= start_utc)
+    if end_utc is not None:
+        tx_stmt = tx_stmt.where(Transaction.created_at < end_utc)
+
+    tx_rows = (await db.execute(tx_stmt)).all()
+
+    users_stmt = select(func.count(User.id))
+    if start_utc is not None:
+        users_stmt = users_stmt.where(User.created_at >= start_utc)
+    if end_utc is not None:
+        users_stmt = users_stmt.where(User.created_at < end_utc)
+    new_users = (await db.execute(users_stmt)).scalar_one()
+
+    total_clients: set[int] = set()
+    total_stamps = 0
+    total_redeems = 0
+
+    day_clients: dict[str, set[int]] = defaultdict(set)
+    day_stamps: dict[str, int] = defaultdict(int)
+    day_redeems: dict[str, int] = defaultdict(int)
+
+    for client_id, action, created_at in tx_rows:
+        total_clients.add(client_id)
+        local_day = _as_utc(created_at).astimezone(tz).strftime("%Y-%m-%d")
+        day_clients[local_day].add(client_id)
+        if action == "stamp":
+            total_stamps += 1
+            day_stamps[local_day] += 1
+        elif action == "redeem":
+            total_redeems += 1
+            day_redeems[local_day] += 1
+
+    daily = [
+        DailyRow(
+            date=day_key,
+            unique_clients=len(day_clients[day_key]),
+            stamps=day_stamps[day_key],
+            redeems=day_redeems[day_key],
+        )
+        for day_key in sorted(day_clients.keys(), reverse=True)
+    ]
+
+    return PeriodReport(
+        period=period,
+        label=label,
+        unique_clients=len(total_clients),
+        new_users=new_users,
+        stamps=total_stamps,
+        redeems=total_redeems,
+        daily=daily,
+    )
+
+
+def build_report_csv(report: PeriodReport) -> bytes:
+    buf = io.StringIO()
+    buf.write("\ufeff")
+    writer = csv.writer(buf)
+    writer.writerow(["Период", report.label])
+    writer.writerow([])
+    writer.writerow(["Показатель", "Значение"])
+    writer.writerow(["Пришло уникальных клиентов", report.unique_clients])
+    writer.writerow(["Новых пользователей в боте", report.new_users])
+    writer.writerow(["Выдано штампов", report.stamps])
+    writer.writerow(["Списано бесплатных кофе", report.redeems])
+    writer.writerow([])
+    writer.writerow(["Дата", "Уникальных клиентов", "Выдано штампов", "Списано бесплатных кофе"])
+    for row in report.daily:
+        writer.writerow([row.date, row.unique_clients, row.stamps, row.redeems])
+    return buf.getvalue().encode("utf-8")

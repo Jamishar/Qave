@@ -18,6 +18,12 @@ def _as_utc(dt: datetime) -> datetime:
     return dt.astimezone(timezone.utc)
 
 
+def _trim(value: str | None, limit: int) -> str | None:
+    if not value:
+        return None
+    return value.strip()[:limit] or None
+
+
 def _build_webapp_keyboard(webapp_url: str) -> InlineKeyboardMarkup | None:
     url = webapp_url.strip()
     if not url or not url.startswith("https://"):
@@ -40,11 +46,17 @@ async def cmd_start(message: Message, command: CommandObject) -> None:
         return
 
     settings = get_settings()
-    telegram_id = message.from_user.id
+    tg_user = message.from_user
+    telegram_id = tg_user.id
     payload = (command.args or "").strip()
 
     invite_status: str | None = None
+    assigned_role: str | None = None
     assigned_name: str | None = None
+
+    first_name = _trim(tg_user.first_name, 128)
+    last_name = _trim(tg_user.last_name, 128)
+    username = _trim(tg_user.username, 64)
 
     async with async_session_maker() as db:
         result = await db.execute(select(User).where(User.telegram_id == telegram_id))
@@ -54,6 +66,9 @@ async def cmd_start(message: Message, command: CommandObject) -> None:
         if user is None:
             user = User(
                 telegram_id=telegram_id,
+                first_name=first_name,
+                last_name=last_name,
+                username=username,
                 role="admin" if is_env_admin else "client",
                 is_blocked=False,
             )
@@ -61,11 +76,19 @@ async def cmd_start(message: Message, command: CommandObject) -> None:
             await db.flush()
         else:
             user.is_blocked = False
+            user.first_name = first_name
+            user.last_name = last_name
+            user.username = username
             if is_env_admin and user.role != "admin":
                 user.role = "admin"
 
+        invite_token_str: str | None = None
         if payload.startswith("barista_"):
             invite_token_str = payload.removeprefix("barista_").strip()
+        elif payload.startswith("admin_"):
+            invite_token_str = payload.removeprefix("admin_").strip()
+
+        if invite_token_str:
             inv_res = await db.execute(
                 select(InviteToken).where(InviteToken.token == invite_token_str).with_for_update()
             )
@@ -76,8 +99,13 @@ async def cmd_start(message: Message, command: CommandObject) -> None:
                 invite_status = "invalid"
             else:
                 invite.is_used = True
-                if user.role != "admin":
-                    user.role = "barista"
+                if invite.role == "admin":
+                    user.role = "admin"
+                    assigned_role = "admin"
+                else:
+                    if user.role != "admin":
+                        user.role = "barista"
+                    assigned_role = "barista"
                 user.barista_name = invite.barista_name
                 assigned_name = invite.barista_name
                 invite_status = "activated"
@@ -86,10 +114,15 @@ async def cmd_start(message: Message, command: CommandObject) -> None:
 
     keyboard = _build_webapp_keyboard(settings.webapp_url)
 
-    if invite_status == "activated":
+    if invite_status == "activated" and assigned_role == "admin":
         text = (
             f"Добро пожаловать в команду <b>{settings.coffee_shop_name}</b>, {assigned_name}!\n\n"
-            "Тебе выданы права бармена. Открой приложение, чтобы сканировать QR-коды клиентов."
+            "Тебе выданы права <b>администратора</b>. Открой приложение — доступны отчёты, база, персонал и рассылки."
+        )
+    elif invite_status == "activated":
+        text = (
+            f"Добро пожаловать в команду <b>{settings.coffee_shop_name}</b>, {assigned_name}!\n\n"
+            "Тебе выданы права <b>бармена</b>. Открой приложение, чтобы сканировать QR-коды клиентов."
         )
     elif invite_status == "invalid":
         text = (

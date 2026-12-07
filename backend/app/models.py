@@ -12,12 +12,20 @@ class User(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     telegram_id: Mapped[int] = mapped_column(BigInteger, unique=True, nullable=False, index=True)
+    first_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    last_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    username: Mapped[str | None] = mapped_column(String(64), nullable=True)
     role: Mapped[str] = mapped_column(String(16), nullable=False, default="client", server_default="client")
     barista_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
     stamps_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     free_coffees: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     is_blocked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     last_reminder_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
 
     qr_tokens: Mapped[list["QRToken"]] = relationship(back_populates="user", cascade="all, delete-orphan")
 
@@ -52,6 +60,7 @@ class InviteToken(Base):
     __tablename__ = "invite_tokens"
 
     token: Mapped[str] = mapped_column(String(64), primary_key=True)
+    role: Mapped[str] = mapped_column(String(16), nullable=False, default="barista", server_default="barista")
     barista_name: Mapped[str] = mapped_column(String(64), nullable=False)
     is_used: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
