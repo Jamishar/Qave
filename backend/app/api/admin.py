@@ -1,11 +1,13 @@
 import asyncio
-import csv
 import io
 import secrets
 from datetime import date, datetime, timedelta, timezone
 
 from aiogram.types import BufferedInputFile
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
 from sqlalchemy import case, distinct, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,7 +29,7 @@ from app.schemas import (
 )
 from app.security import require_roles
 from app.services.broadcast import run_broadcast
-from app.services.reports import PeriodType, build_period_report, build_report_csv
+from app.services.reports import PeriodType, build_period_report, build_report_xlsx
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 admin_only = require_roles("admin")
@@ -148,14 +150,14 @@ async def export_report_csv(
         )
 
     report = await build_period_report(db, period=period, target_date=target_date, tz=settings.tz)
-    csv_bytes = build_report_csv(report)
+    xlsx_bytes = build_report_xlsx(report)
     stamp = datetime.now(settings.tz).strftime("%Y-%m-%d_%H-%M")
-    filename = f"qave_report_{period}_{stamp}.csv"
+    filename = f"qave_report_{period}_{stamp}.xlsx"
 
     try:
         await bot.send_document(
             chat_id=admin.telegram_id,
-            document=BufferedInputFile(csv_bytes, filename=filename),
+            document=BufferedInputFile(xlsx_bytes, filename=filename),
             caption=(
                 f"Отчёт Qave — {report.label}\n"
                 f"Гостей: {report.unique_clients} | Штампов: {report.stamps} | Бесплатных кофе: {report.redeems}"
@@ -296,23 +298,31 @@ async def export_users_csv(
         )
     ).all()
 
-    buf = io.StringIO()
-    buf.write("\ufeff")
-    writer = csv.writer(buf)
-    writer.writerow(
-        [
-            "Имя",
-            "Username",
-            "Роль",
-            "Штампы",
-            "Бесплатных кофе",
-            "Всего покупок",
-            "Последний визит",
-            "Дата регистрации",
-            "Статус",
-            "Telegram ID",
-        ]
-    )
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Клиенты"
+
+    headers = [
+        "Имя",
+        "Username",
+        "Роль",
+        "Штампы",
+        "Бесплатных кофе",
+        "Всего покупок",
+        "Последний визит",
+        "Дата регистрации",
+        "Статус",
+        "Telegram ID",
+    ]
+    ws.append(headers)
+
+    header_font = Font(bold=True, color="FFFFFF")
+    header_fill = PatternFill(start_color="5F6B36", end_color="5F6B36", fill_type="solid")
+    for cell in ws[1]:
+        cell.font = header_font
+        cell.fill = header_fill
+
+    role_labels = {"admin": "Админ", "barista": "Бармен", "client": "Клиент"}
     for u, total_stamps, last_visit_at in rows:
         last_visit_str = (
             last_visit_at.astimezone(settings.tz).strftime("%Y-%m-%d %H:%M")
@@ -324,11 +334,11 @@ async def export_users_csv(
             if u.created_at
             else ""
         )
-        writer.writerow(
+        ws.append(
             [
                 _display_name(u),
                 f"@{u.username}" if u.username else "",
-                u.role,
+                role_labels.get(u.role, u.role),
                 u.stamps_count,
                 u.free_coffees,
                 int(total_stamps or 0),
@@ -338,15 +348,25 @@ async def export_users_csv(
                 u.telegram_id,
             ]
         )
+        for col_idx in (4, 5, 6):
+            ws.cell(row=ws.max_row, column=col_idx).alignment = Alignment(horizontal="right")
 
-    csv_bytes = buf.getvalue().encode("utf-8")
+    ws.freeze_panes = "A2"
+    ws.auto_filter.ref = ws.dimensions
+    for col in ws.columns:
+        max_len = max(len("" if c.value is None else str(c.value)) for c in col)
+        ws.column_dimensions[get_column_letter(col[0].column)].width = min(max(max_len + 4, 12), 36)
+
+    out = io.BytesIO()
+    wb.save(out)
+    xlsx_bytes = out.getvalue()
     date_str = datetime.now(settings.tz).strftime("%Y-%m-%d_%H-%M")
-    filename = f"qave_clients_{date_str}.csv"
+    filename = f"qave_clients_{date_str}.xlsx"
 
     try:
         await bot.send_document(
             chat_id=admin.telegram_id,
-            document=BufferedInputFile(csv_bytes, filename=filename),
+            document=BufferedInputFile(xlsx_bytes, filename=filename),
             caption=f"Выгрузка базы клиентов ({len(rows)} записей)",
         )
     except Exception as exc:

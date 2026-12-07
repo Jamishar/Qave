@@ -1,13 +1,15 @@
+import io
 from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 
 import pytest
 import pytest_asyncio
+from openpyxl import load_workbook
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.database import Base
 from app.models import Transaction, User
-from app.services.reports import build_period_report, build_report_csv
+from app.services.reports import build_period_report, build_report_csv, build_report_xlsx
 
 
 @pytest_asyncio.fixture
@@ -64,5 +66,12 @@ async def test_period_reports_day_month_and_all(db_session: AsyncSession):
     assert len(quarter_rep.daily) == 3
 
     csv_text = build_report_csv(month_rep).decode("utf-8-sig")
-    assert "2026-12-07" in csv_text
-    assert "2026-12-05" in csv_text
+    assert "2026-12-07;1;1;1" in csv_text
+    assert "2026-12-05;1;1;0" in csv_text
+
+    xlsx_bytes = build_report_xlsx(month_rep)
+    wb = load_workbook(io.BytesIO(xlsx_bytes))
+    ws = wb["Отчёт"]
+    assert ws["A3"].value == "Показатель"
+    assert ws["B3"].value == "Значение"
+    assert ws["B4"].value == 2

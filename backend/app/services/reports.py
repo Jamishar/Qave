@@ -6,6 +6,9 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Literal
 from zoneinfo import ZoneInfo
 
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -153,7 +156,7 @@ async def build_period_report(
 def build_report_csv(report: PeriodReport) -> bytes:
     buf = io.StringIO()
     buf.write("\ufeff")
-    writer = csv.writer(buf)
+    writer = csv.writer(buf, delimiter=";")
     writer.writerow(["Период", report.label])
     writer.writerow([])
     writer.writerow(["Показатель", "Значение"])
@@ -166,3 +169,62 @@ def build_report_csv(report: PeriodReport) -> bytes:
     for row in report.daily:
         writer.writerow([row.date, row.unique_clients, row.stamps, row.redeems])
     return buf.getvalue().encode("utf-8")
+
+
+def _autofit_columns(ws) -> None:
+    for col in ws.columns:
+        max_len = 0
+        col_letter = get_column_letter(col[0].column)
+        for cell in col:
+            val = "" if cell.value is None else str(cell.value)
+            if len(val) > max_len:
+                max_len = len(val)
+        ws.column_dimensions[col_letter].width = min(max(max_len + 4, 12), 40)
+
+
+def build_report_xlsx(report: PeriodReport) -> bytes:
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Отчёт"
+
+    title_font = Font(bold=True, size=13)
+    header_font = Font(bold=True, color="FFFFFF")
+    header_fill = PatternFill(start_color="5F6B36", end_color="5F6B36", fill_type="solid")
+
+    ws.append(["Отчёт Qave Coffee", report.label])
+    ws["A1"].font = title_font
+    ws["B1"].font = Font(bold=True, size=11)
+    ws.append([])
+
+    ws.append(["Показатель", "Значение"])
+    for cell in ws[3]:
+        cell.font = header_font
+        cell.fill = header_fill
+
+    summary_rows = [
+        ("Пришло уникальных клиентов", report.unique_clients),
+        ("Новых пользователей в боте", report.new_users),
+        ("Выдано штампов", report.stamps),
+        ("Списано бесплатных кофе", report.redeems),
+    ]
+    for label, val in summary_rows:
+        ws.append([label, val])
+        ws.cell(row=ws.max_row, column=2).alignment = Alignment(horizontal="right")
+
+    ws.append([])
+    daily_header_row = ws.max_row + 1
+    ws.append(["Дата", "Уникальных гостей", "Выдано штампов", "Списано бесплатных кофе"])
+    for cell in ws[daily_header_row]:
+        cell.font = header_font
+        cell.fill = header_fill
+
+    for row in report.daily:
+        ws.append([row.date, row.unique_clients, row.stamps, row.redeems])
+        for col_idx in (2, 3, 4):
+            ws.cell(row=ws.max_row, column=col_idx).alignment = Alignment(horizontal="right")
+
+    _autofit_columns(ws)
+
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
