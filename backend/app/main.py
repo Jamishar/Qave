@@ -38,7 +38,7 @@ async def lifespan(_app: FastAPI):
             logger.info("Setting Telegram webhook: %s", webhook_endpoint)
             await bot.set_webhook(
                 url=webhook_endpoint,
-                secret_token=settings.webhook_secret,
+                secret_token=settings.safe_webhook_secret,
                 drop_pending_updates=False,
             )
         else:
@@ -87,7 +87,10 @@ async def telegram_webhook(
     x_telegram_bot_api_secret_token: str | None = Header(default=None),
 ) -> dict[str, bool]:
     settings = get_settings()
-    if settings.webhook_secret and x_telegram_bot_api_secret_token != settings.webhook_secret:
+    if (
+        settings.safe_webhook_secret
+        and x_telegram_bot_api_secret_token != settings.safe_webhook_secret
+    ):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid webhook secret")
 
     bot = get_bot()

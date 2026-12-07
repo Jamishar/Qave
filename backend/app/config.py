@@ -1,4 +1,5 @@
 from functools import lru_cache
+import hashlib
 from zoneinfo import ZoneInfo
 
 from pydantic import field_validator
@@ -57,6 +58,13 @@ class Settings(BaseSettings):
             if item.isdigit():
                 ids.add(int(item))
         return ids
+
+    @property
+    def safe_webhook_secret(self) -> str:
+        """Telegram secret_token allows only [A-Za-z0-9_-]."""
+        if not self.webhook_secret:
+            return ""
+        return hashlib.sha256(self.webhook_secret.encode("utf-8")).hexdigest()
 
     @property
     def tz(self) -> ZoneInfo:
