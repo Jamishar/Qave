@@ -2,7 +2,24 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { BaristaItem, InviteCreateResponse, StaffRole } from "../types";
 
-export function AdminStaff() {
+interface Props {
+  currentRole: "admin" | "manager";
+}
+
+const ROLE_LABELS: Record<StaffRole, string> = {
+  barista: "Бармен",
+  manager: "Менеджер",
+  admin: "Админ",
+};
+
+const ROLE_GENITIVE: Record<StaffRole, string> = {
+  barista: "бармена",
+  manager: "менеджера",
+  admin: "администратора",
+};
+
+export function AdminStaff({ currentRole }: Props) {
+  const isAdmin = currentRole === "admin";
   const [staff, setStaff] = useState<BaristaItem[]>([]);
   const [name, setName] = useState("");
   const [role, setRole] = useState<StaffRole>("barista");
@@ -11,6 +28,10 @@ export function AdminStaff() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingName, setEditingName] = useState("");
+  const [savingRename, setSavingRename] = useState(false);
 
   const loadStaff = useCallback(async () => {
     setLoading(true);
@@ -42,10 +63,11 @@ export function AdminStaff() {
     e.preventDefault();
     const clean = name.trim();
     if (!clean) return;
+    const targetRole: StaffRole = isAdmin ? role : "barista";
     setSubmitting(true);
     setError(null);
     try {
-      const created = await api.createInvite(clean, role);
+      const created = await api.createInvite(clean, targetRole);
       setInvite(created);
       setName("");
       await copyLink(created.invite_url);
@@ -56,10 +78,32 @@ export function AdminStaff() {
     }
   };
 
+  const startRename = (person: BaristaItem) => {
+    setEditingId(person.id);
+    setEditingName(person.barista_name || "");
+    setError(null);
+  };
+
+  const handleSaveRename = async (userId: number) => {
+    const clean = editingName.trim();
+    if (!clean) return;
+    setSavingRename(true);
+    setError(null);
+    try {
+      const updated = await api.renameBarista(userId, clean);
+      setStaff((prev) => prev.map((item) => (item.id === userId ? updated : item)));
+      setEditingId(null);
+      setEditingName("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Не удалось переименовать сотрудника");
+    } finally {
+      setSavingRename(false);
+    }
+  };
+
   const handleDemote = async (person: BaristaItem) => {
     const label = person.barista_name || `ID ${person.telegram_id}`;
-    const roleLabel = person.role === "admin" ? "администратора" : "бармена";
-    if (!window.confirm(`Разжаловать ${roleLabel} «${label}» в обычного клиента?`)) {
+    if (!window.confirm(`Разжаловать ${ROLE_GENITIVE[person.role]} «${label}» в обычного клиента?`)) {
       return;
     }
     setError(null);
@@ -71,37 +115,54 @@ export function AdminStaff() {
     }
   };
 
+  const activeRole: StaffRole = isAdmin ? role : "barista";
+
   return (
     <>
       <section className="card">
-        <h2 className="card-title">Пригласить сотрудника</h2>
+        <h2 className="card-title">{isAdmin ? "Пригласить сотрудника" : "Пригласить бармена"}</h2>
         {error && <div className="alert alert-error">{error}</div>}
 
-        <div className="sub-tabs" role="radiogroup" aria-label="Роль сотрудника">
-          <button
-            type="button"
-            className={`sub-tab ${role === "barista" ? "active" : ""}`}
-            onClick={() => setRole("barista")}
-          >
-            Бармен
-          </button>
-          <button
-            type="button"
-            className={`sub-tab ${role === "admin" ? "active" : ""}`}
-            onClick={() => setRole("admin")}
-          >
-            Админ
-          </button>
-        </div>
+        {isAdmin && (
+          <div className="sub-tabs" role="radiogroup" aria-label="Роль сотрудника">
+            <button
+              type="button"
+              className={`sub-tab ${role === "barista" ? "active" : ""}`}
+              onClick={() => setRole("barista")}
+            >
+              Бармен
+            </button>
+            <button
+              type="button"
+              className={`sub-tab ${role === "manager" ? "active" : ""}`}
+              onClick={() => setRole("manager")}
+            >
+              Менеджер
+            </button>
+            <button
+              type="button"
+              className={`sub-tab ${role === "admin" ? "active" : ""}`}
+              onClick={() => setRole("admin")}
+            >
+              Админ
+            </button>
+          </div>
+        )}
 
         <form onSubmit={handleCreateInvite} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <label className="field-label">
-            {role === "admin" ? "Имя администратора" : "Имя бармена"}
+            {`Имя ${ROLE_GENITIVE[activeRole]}`}
             <input
               type="text"
               className="input"
               maxLength={64}
-              placeholder={role === "admin" ? "Например, Менеджер Алина" : "Например, Аня смена 1"}
+              placeholder={
+                activeRole === "admin"
+                  ? "Например, Владелец Влад"
+                  : activeRole === "manager"
+                    ? "Например, Менеджер Алина"
+                    : "Например, Аня смена 1"
+              }
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
@@ -110,17 +171,14 @@ export function AdminStaff() {
           <button type="submit" className="btn btn-primary" disabled={submitting || !name.trim()}>
             {submitting
               ? "Создаём ссылку..."
-              : role === "admin"
-                ? "Создать ссылку для админа"
-                : "Создать ссылку для бармена"}
+              : `Создать ссылку для ${ROLE_GENITIVE[activeRole]}`}
           </button>
         </form>
 
         {invite && (
           <div className="invite-box">
             <div>
-              Одноразовая ссылка ({invite.role === "admin" ? "Админ" : "Бармен"}) для{" "}
-              <b>{invite.barista_name}</b>:
+              Одноразовая ссылка ({ROLE_LABELS[invite.role]}) для <b>{invite.barista_name}</b>:
             </div>
             <code>{invite.invite_url}</code>
             <button
@@ -136,7 +194,7 @@ export function AdminStaff() {
 
       <section className="card">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <h2 className="card-title">Команда</h2>
+          <h2 className="card-title">{isAdmin ? "Команда" : "Бедолаги"}</h2>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
@@ -153,28 +211,70 @@ export function AdminStaff() {
           <p className="muted">Пока нет сотрудников.</p>
         ) : (
           <div className="list">
-            {staff.map((person) => (
-              <div key={person.id} className="list-item">
-                <div>
-                  <div style={{ fontWeight: 700, display: "flex", alignItems: "center", gap: 6 }}>
-                    <span>{person.barista_name || "Без имени"}</span>
-                    <span className={`mini-badge ${person.role === "admin" ? "gold" : ""}`}>
-                      {person.role === "admin" ? "Админ" : "Бармен"}
-                    </span>
+            {staff.map((person) => {
+              const isEditing = editingId === person.id;
+              return (
+                <div key={person.id} className="list-item" style={{ flexWrap: "wrap", gap: 8 }}>
+                  <div style={{ flex: 1, minWidth: 160 }}>
+                    {isEditing ? (
+                      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                        <input
+                          type="text"
+                          className="input"
+                          maxLength={64}
+                          value={editingName}
+                          onChange={(e) => setEditingName(e.target.value)}
+                          style={{ padding: "6px 8px" }}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          disabled={savingRename || !editingName.trim()}
+                          onClick={() => void handleSaveRename(person.id)}
+                        >
+                          Ок
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => setEditingId(null)}
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    ) : (
+                      <div style={{ fontWeight: 700, display: "flex", alignItems: "center", gap: 6 }}>
+                        <span>{person.barista_name || "Без имени"}</span>
+                        <span className={`mini-badge ${person.role === "admin" ? "gold" : ""}`}>
+                          {ROLE_LABELS[person.role]}
+                        </span>
+                      </div>
+                    )}
+                    <div className="muted">TG ID: {person.telegram_id}</div>
                   </div>
-                  <div className="muted">TG ID: {person.telegram_id}</div>
+                  {!isEditing && (
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => startRename(person)}
+                      >
+                        Имя
+                      </button>
+                      {!person.is_protected && (
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          onClick={() => void handleDemote(person)}
+                        >
+                          Разжаловать
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
-                {!person.is_protected && (
-                  <button
-                    type="button"
-                    className="btn btn-danger btn-sm"
-                    onClick={() => void handleDemote(person)}
-                  >
-                    Разжаловать
-                  </button>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

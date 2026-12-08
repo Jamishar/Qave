@@ -85,6 +85,8 @@ async def cmd_start(message: Message, command: CommandObject) -> None:
         invite_token_str: str | None = None
         if payload.startswith("barista_"):
             invite_token_str = payload.removeprefix("barista_").strip()
+        elif payload.startswith("manager_"):
+            invite_token_str = payload.removeprefix("manager_").strip()
         elif payload.startswith("admin_"):
             invite_token_str = payload.removeprefix("admin_").strip()
 
@@ -102,6 +104,10 @@ async def cmd_start(message: Message, command: CommandObject) -> None:
                 if invite.role == "admin":
                     user.role = "admin"
                     assigned_role = "admin"
+                elif invite.role == "manager":
+                    if user.role != "admin":
+                        user.role = "manager"
+                    assigned_role = "manager"
                 else:
                     if user.role != "admin":
                         user.role = "barista"
@@ -118,6 +124,11 @@ async def cmd_start(message: Message, command: CommandObject) -> None:
         text = (
             f"Добро пожаловать в команду <b>{settings.coffee_shop_name}</b>, {assigned_name}!\n\n"
             "Тебе выданы права <b>администратора</b>. Открой приложение — доступны отчёты, база, персонал и рассылки."
+        )
+    elif invite_status == "activated" and assigned_role == "manager":
+        text = (
+            f"Добро пожаловать в команду <b>{settings.coffee_shop_name}</b>, {assigned_name}!\n\n"
+            "Тебе выданы права <b>менеджера</b>. Открой приложение — доступны смена, бармены и сканер."
         )
     elif invite_status == "activated":
         text = (

@@ -1,5 +1,5 @@
-export type UserRole = "client" | "barista" | "admin";
-export type StaffRole = "barista" | "admin";
+export type UserRole = "client" | "barista" | "manager" | "admin";
+export type StaffRole = "barista" | "manager" | "admin";
 export type ReportPeriod = "day" | "month" | "quarter" | "year" | "all";
 export type ClientFilter = "all" | "free" | "inactive" | "blocked";
 
@@ -113,4 +113,29 @@ export interface BroadcastsPage {
   limit: number;
   offset: number;
   items: BroadcastItem[];
+}
+
+export type ShiftAction = "stamp" | "redeem" | "adjust_plus" | "adjust_minus";
+
+export interface ShiftTransactionItem {
+  id: number;
+  action: ShiftAction;
+  client_id: number;
+  client_label: string;
+  barista_id: number;
+  barista_name: string;
+  created_at: string;
+}
+
+export interface ShiftSummary {
+  today_stamps: number;
+  today_redeems: number;
+  transactions: ShiftTransactionItem[];
+}
+
+export interface AdjustStampsResponse {
+  client_id: number;
+  client_label: string;
+  stamps_count: number;
+  free_coffees: number;
 }

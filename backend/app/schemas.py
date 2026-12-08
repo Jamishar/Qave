@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 class UserProfileResponse(BaseModel):
     id: int
     telegram_id: int
-    role: Literal["client", "barista", "admin"]
+    role: Literal["client", "barista", "manager", "admin"]
     barista_name: str | None = None
     stamps_count: int
     free_coffees: int
@@ -95,22 +95,54 @@ class UsersExportResponse(BaseModel):
 class BaristaItem(BaseModel):
     id: int
     telegram_id: int
-    role: Literal["barista", "admin"]
+    role: Literal["barista", "manager", "admin"]
     barista_name: str | None
     is_protected: bool = False
 
 
 class InviteCreateRequest(BaseModel):
     barista_name: str = Field(..., min_length=1, max_length=64)
-    role: Literal["barista", "admin"] = "barista"
+    role: Literal["barista", "manager", "admin"] = "barista"
 
 
 class InviteCreateResponse(BaseModel):
     token: str
-    role: Literal["barista", "admin"]
+    role: Literal["barista", "manager", "admin"]
     barista_name: str
     invite_url: str
     expires_at: datetime
+
+
+class RenameStaffRequest(BaseModel):
+    barista_name: str = Field(..., min_length=1, max_length=64)
+
+
+class ShiftTransactionItem(BaseModel):
+    id: int
+    action: Literal["stamp", "redeem", "adjust_plus", "adjust_minus"]
+    client_id: int
+    client_label: str
+    barista_id: int
+    barista_name: str
+    created_at: datetime
+
+
+class ShiftSummaryResponse(BaseModel):
+    today_stamps: int
+    today_redeems: int
+    transactions: list[ShiftTransactionItem]
+
+
+class AdjustStampsRequest(BaseModel):
+    query: str = Field(..., min_length=1, max_length=64)
+    delta: Literal[-1, 1]
+
+
+class AdjustStampsResponse(BaseModel):
+    client_id: int
+    client_label: str
+    stamps_count: int
+    free_coffees: int
 
 
 class BroadcastAcceptedResponse(BaseModel):

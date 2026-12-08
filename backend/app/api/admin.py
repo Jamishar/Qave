@@ -10,12 +10,15 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from sqlalchemy import case, distinct, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.bot.bot import get_bot
 from app.config import Settings, get_settings
 from app.database import async_session_maker, get_db
 from app.models import Broadcast, InviteToken, Transaction, User
 from app.schemas import (
+    AdjustStampsRequest,
+    AdjustStampsResponse,
     AdminReportResponse,
     AdminStatsResponse,
     AdminUserItem,
@@ -28,6 +31,9 @@ from app.schemas import (
     DailyReportRow,
     InviteCreateRequest,
     InviteCreateResponse,
+    RenameStaffRequest,
+    ShiftSummaryResponse,
+    ShiftTransactionItem,
     UsersExportResponse,
 )
 from app.security import require_roles
@@ -36,10 +42,12 @@ from app.services.broadcast import (
     edit_broadcast_messages,
     run_broadcast,
 )
+from app.services.loyalty import STAMPS_TARGET
 from app.services.reports import PeriodType, build_period_report, build_report_xlsx
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 admin_only = require_roles("admin")
+staff_manager = require_roles("manager", "admin")
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024  # 5 MB
 _cached_bot_username: str | None = None
@@ -409,14 +417,18 @@ async def export_users_csv(
 
 @router.get("/baristas", response_model=list[BaristaItem])
 async def list_baristas(
-    admin: User = Depends(admin_only),
+    actor: User = Depends(staff_manager),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> list[BaristaItem]:
+    visible_roles = ["barista", "manager", "admin"] if actor.role == "admin" else ["barista"]
     res = await db.execute(
         select(User)
-        .where(User.role.in_(["barista", "admin"]))
-        .order_by(case((User.role == "admin", 0), else_=1), User.id.asc())
+        .where(User.role.in_(visible_roles))
+        .order_by(
+            case((User.role == "admin", 0), (User.role == "manager", 1), else_=2),
+            User.id.asc(),
+        )
     )
     staff = res.scalars().all()
     return [
@@ -425,7 +437,7 @@ async def list_baristas(
             telegram_id=u.telegram_id,
             role=u.role,  # type: ignore[arg-type]
             barista_name=u.barista_name or _display_name(u),
-            is_protected=(u.telegram_id in settings.admin_ids or u.id == admin.id),
+            is_protected=(u.telegram_id in settings.admin_ids or u.id == actor.id),
         )
         for u in staff
     ]
@@ -434,10 +446,16 @@ async def list_baristas(
 @router.post("/invite", response_model=InviteCreateResponse)
 async def create_invite(
     payload: InviteCreateRequest,
-    _admin: User = Depends(admin_only),
+    actor: User = Depends(staff_manager),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> InviteCreateResponse:
+    if actor.role == "manager" and payload.role != "barista":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Менеджер может приглашать только барменов",
+        )
+
     barista_name = payload.barista_name.strip()
     if not barista_name:
         raise HTTPException(
@@ -459,7 +477,7 @@ async def create_invite(
     await db.commit()
 
     bot_username = await _get_bot_username()
-    prefix = "admin" if payload.role == "admin" else "barista"
+    prefix = {"admin": "admin", "manager": "manager", "barista": "barista"}[payload.role]
     invite_url = f"https://t.me/{bot_username}?start={prefix}_{token}"
 
     return InviteCreateResponse(
@@ -471,10 +489,45 @@ async def create_invite(
     )
 
 
+@router.patch("/baristas/{user_id}", response_model=BaristaItem)
+async def rename_barista(
+    user_id: int,
+    payload: RenameStaffRequest,
+    actor: User = Depends(staff_manager),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> BaristaItem:
+    new_name = payload.barista_name.strip()
+    if not new_name:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Укажите имя сотрудника",
+        )
+    res = await db.execute(select(User).where(User.id == user_id))
+    user = res.scalar_one_or_none()
+    if user is None or user.role not in ("barista", "manager", "admin"):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Сотрудник не найден")
+    if actor.role == "manager" and user.role != "barista":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Менеджер может переименовывать только барменов",
+        )
+    user.barista_name = new_name
+    await db.commit()
+    await db.refresh(user)
+    return BaristaItem(
+        id=user.id,
+        telegram_id=user.telegram_id,
+        role=user.role,  # type: ignore[arg-type]
+        barista_name=user.barista_name or _display_name(user),
+        is_protected=(user.telegram_id in settings.admin_ids or user.id == actor.id),
+    )
+
+
 @router.delete("/baristas/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def demote_barista(
     user_id: int,
-    admin: User = Depends(admin_only),
+    actor: User = Depends(staff_manager),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> None:
@@ -482,7 +535,12 @@ async def demote_barista(
     user = res.scalar_one_or_none()
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Пользователь не найден")
-    if user.id == admin.id:
+    if actor.role == "manager" and user.role != "barista":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Менеджер может разжаловать только бармена",
+        )
+    if user.id == actor.id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Нельзя разжаловать самого себя",
@@ -495,6 +553,139 @@ async def demote_barista(
     user.role = "client"
     user.barista_name = None
     await db.commit()
+
+
+@router.get("/shift", response_model=ShiftSummaryResponse)
+async def get_shift_summary(
+    _actor: User = Depends(staff_manager),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> ShiftSummaryResponse:
+    now_local = datetime.now(settings.tz)
+    start_of_today_utc = now_local.replace(
+        hour=0, minute=0, second=0, microsecond=0
+    ).astimezone(timezone.utc)
+
+    today_stamps = (
+        await db.execute(
+            select(func.count(Transaction.id)).where(
+                Transaction.action == "stamp",
+                Transaction.created_at >= start_of_today_utc,
+            )
+        )
+    ).scalar_one()
+
+    today_redeems = (
+        await db.execute(
+            select(func.count(Transaction.id)).where(
+                Transaction.action == "redeem",
+                Transaction.created_at >= start_of_today_utc,
+            )
+        )
+    ).scalar_one()
+
+    client_user = aliased(User)
+    barista_user = aliased(User)
+
+    rows = (
+        await db.execute(
+            select(Transaction, client_user, barista_user)
+            .join(client_user, Transaction.client_id == client_user.id)
+            .join(barista_user, Transaction.barista_id == barista_user.id)
+            .where(Transaction.created_at >= start_of_today_utc)
+            .order_by(Transaction.created_at.desc(), Transaction.id.desc())
+            .limit(30)
+        )
+    ).all()
+
+    items: list[ShiftTransactionItem] = []
+    for tx, client_u, barista_u in rows:
+        items.append(
+            ShiftTransactionItem(
+                id=tx.id,
+                action=tx.action,  # type: ignore[arg-type]
+                client_id=client_u.id,
+                client_label=_display_name(client_u),
+                barista_id=barista_u.id,
+                barista_name=barista_u.barista_name or _display_name(barista_u),
+                created_at=tx.created_at,
+            )
+        )
+
+    return ShiftSummaryResponse(
+        today_stamps=today_stamps,
+        today_redeems=today_redeems,
+        transactions=items,
+    )
+
+
+@router.post("/shift/adjust", response_model=AdjustStampsResponse)
+async def adjust_client_stamps(
+    payload: AdjustStampsRequest,
+    actor: User = Depends(staff_manager),
+    db: AsyncSession = Depends(get_db),
+) -> AdjustStampsResponse:
+    raw = payload.query.strip()
+    if not raw:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Укажите @username или Telegram ID клиента",
+        )
+
+    client: User | None = None
+    if raw.isdigit():
+        num = int(raw)
+        res = await db.execute(select(User).where(User.telegram_id == num).with_for_update())
+        client = res.scalar_one_or_none()
+        if client is None:
+            res = await db.execute(select(User).where(User.id == num).with_for_update())
+            client = res.scalar_one_or_none()
+    else:
+        uname = raw.lstrip("@").lower()
+        res = await db.execute(
+            select(User).where(func.lower(User.username) == uname).with_for_update()
+        )
+        client = res.scalar_one_or_none()
+
+    if client is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Клиент не найден")
+
+    if payload.delta == 1:
+        if client.stamps_count < STAMPS_TARGET - 1:
+            client.stamps_count += 1
+        else:
+            client.stamps_count = 0
+            client.free_coffees += 1
+        tx_action = "adjust_plus"
+    else:
+        if client.stamps_count > 0:
+            client.stamps_count -= 1
+        elif client.free_coffees > 0:
+            client.free_coffees -= 1
+            client.stamps_count = STAMPS_TARGET - 1
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="У клиента уже 0 штампов и 0 бесплатных кофе",
+            )
+        tx_action = "adjust_minus"
+
+    db.add(
+        Transaction(
+            client_id=client.id,
+            barista_id=actor.id,
+            action=tx_action,
+        )
+    )
+    await db.commit()
+    await db.refresh(client)
+
+    return AdjustStampsResponse(
+        client_id=client.id,
+        client_label=_display_name(client),
+        stamps_count=client.stamps_count,
+        free_coffees=client.free_coffees,
+    )
 
 
 @router.post(

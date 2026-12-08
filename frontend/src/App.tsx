@@ -11,6 +11,7 @@ type MainView = "card" | "scanner" | "admin";
 const ROLE_LABELS: Record<UserProfile["role"], string> = {
   client: "Клиент",
   barista: "Бармен",
+  manager: "Менеджер",
   admin: "Админ",
 };
 
@@ -26,7 +27,7 @@ export function App() {
       setProfile(me);
       setError(null);
       if (setDefaultView) {
-        if (me.role === "admin") setView("admin");
+        if (me.role === "admin" || me.role === "manager") setView("admin");
         else if (me.role === "barista") setView("scanner");
         else setView("card");
       }
@@ -75,8 +76,9 @@ export function App() {
     );
   }
 
-  const isBarista = profile.role === "barista" || profile.role === "admin";
-  const isAdmin = profile.role === "admin";
+  const isBarista =
+    profile.role === "barista" || profile.role === "manager" || profile.role === "admin";
+  const isAdminOrManager = profile.role === "admin" || profile.role === "manager";
 
   return (
     <main className="app-shell">
@@ -86,21 +88,21 @@ export function App() {
           <span className="brand-tagline">от зерна до идеального эспрессо</span>
         </div>
         <span className="role-badge">
-          {profile.role === "barista" && profile.barista_name
+          {(profile.role === "barista" || profile.role === "manager") && profile.barista_name
             ? profile.barista_name
             : ROLE_LABELS[profile.role]}
         </span>
       </header>
 
-      {(isBarista || isAdmin) && (
+      {(isBarista || isAdminOrManager) && (
         <nav className="nav-tabs" aria-label="Основная навигация">
-          {isAdmin && (
+          {isAdminOrManager && (
             <button
               type="button"
               className={`nav-tab ${view === "admin" ? "active" : ""}`}
               onClick={() => setView("admin")}
             >
-              Админка
+              {profile.role === "manager" ? "Смена" : "Админка"}
             </button>
           )}
           {isBarista && (
@@ -126,7 +128,9 @@ export function App() {
         <LoyaltyCard profile={profile} onRefreshProfile={() => loadProfile(false)} />
       )}
       {view === "scanner" && isBarista && <BaristaScanner />}
-      {view === "admin" && isAdmin && <AdminPanel />}
+      {view === "admin" && isAdminOrManager && (
+        <AdminPanel role={profile.role === "admin" ? "admin" : "manager"} />
+      )}
 
       <footer className="app-footer">Свежеобжаренный кофе · каждый день</footer>
     </main>

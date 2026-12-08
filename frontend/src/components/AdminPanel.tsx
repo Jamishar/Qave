@@ -1,13 +1,19 @@
 import { useState } from "react";
 import { AdminBroadcast } from "./AdminBroadcast";
 import { AdminDatabase } from "./AdminDatabase";
+import { AdminShift } from "./AdminShift";
 import { AdminStaff } from "./AdminStaff";
 import { AdminStats } from "./AdminStats";
 
-type AdminTab = "stats" | "staff" | "broadcast";
+type AdminTab = "stats" | "shift" | "staff" | "broadcast";
 
-export function AdminPanel() {
-  const [tab, setTab] = useState<AdminTab>("stats");
+interface Props {
+  role: "admin" | "manager";
+}
+
+export function AdminPanel({ role }: Props) {
+  const isAdmin = role === "admin";
+  const [tab, setTab] = useState<AdminTab>(isAdmin ? "stats" : "shift");
   const [showDatabase, setShowDatabase] = useState(false);
 
   const selectTab = (next: AdminTab) => {
@@ -17,13 +23,22 @@ export function AdminPanel() {
 
   return (
     <>
-      <nav className="nav-tabs" aria-label="Разделы админки">
+      <nav className="nav-tabs" aria-label="Разделы управления">
+        {isAdmin && (
+          <button
+            type="button"
+            className={`nav-tab ${tab === "stats" ? "active" : ""}`}
+            onClick={() => selectTab("stats")}
+          >
+            Статистика
+          </button>
+        )}
         <button
           type="button"
-          className={`nav-tab ${tab === "stats" ? "active" : ""}`}
-          onClick={() => selectTab("stats")}
+          className={`nav-tab ${tab === "shift" ? "active" : ""}`}
+          onClick={() => selectTab("shift")}
         >
-          Статистика
+          Смена
         </button>
         <button
           type="button"
@@ -32,23 +47,27 @@ export function AdminPanel() {
         >
           Персонал
         </button>
-        <button
-          type="button"
-          className={`nav-tab ${tab === "broadcast" ? "active" : ""}`}
-          onClick={() => selectTab("broadcast")}
-        >
-          Рассылка
-        </button>
+        {isAdmin && (
+          <button
+            type="button"
+            className={`nav-tab ${tab === "broadcast" ? "active" : ""}`}
+            onClick={() => selectTab("broadcast")}
+          >
+            Рассылка
+          </button>
+        )}
       </nav>
 
-      {tab === "stats" &&
+      {isAdmin &&
+        tab === "stats" &&
         (showDatabase ? (
           <AdminDatabase onBack={() => setShowDatabase(false)} />
         ) : (
           <AdminStats onOpenDatabase={() => setShowDatabase(true)} />
         ))}
-      {tab === "staff" && <AdminStaff />}
-      {tab === "broadcast" && <AdminBroadcast />}
+      {tab === "shift" && <AdminShift />}
+      {tab === "staff" && <AdminStaff currentRole={role} />}
+      {isAdmin && tab === "broadcast" && <AdminBroadcast />}
     </>
   );
 }

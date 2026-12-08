@@ -1,6 +1,7 @@
 import WebApp from "@twa-dev/sdk";
 import type {
   ActionResult,
+  AdjustStampsResponse,
   AdminReport,
   AdminStats,
   AdminUsersPage,
@@ -12,6 +13,7 @@ import type {
   QRTokenResponse,
   ReportPeriod,
   ScannedClient,
+  ShiftSummary,
   StaffRole,
   UserProfile,
 } from "../types";
@@ -147,8 +149,20 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ barista_name, role }),
     }),
+  renameBarista: (userId: number, barista_name: string) =>
+    request<BaristaItem>(`/api/admin/baristas/${userId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ barista_name }),
+    }),
   demoteBarista: (userId: number) =>
     request<void>(`/api/admin/baristas/${userId}`, { method: "DELETE" }),
+
+  getShift: () => request<ShiftSummary>("/api/admin/shift"),
+  adjustStamps: (query: string, delta: 1 | -1) =>
+    request<AdjustStampsResponse>("/api/admin/shift/adjust", {
+      method: "POST",
+      body: JSON.stringify({ query, delta }),
+    }),
 
   sendBroadcast: (text: string, image: File | null) => {
     const formData = new FormData();

@@ -10,7 +10,7 @@ from app.services.loyalty import apply_stamp, redeem_free_coffee, scan_qr_token
 from app.services.notifications import notify_free_coffee_redeemed, notify_stamp_added
 
 router = APIRouter(prefix="/api/barista", tags=["barista"])
-barista_or_admin = require_roles("barista", "admin")
+barista_or_admin = require_roles("barista", "manager", "admin")
 
 
 @router.post("/scan", response_model=ScannedClientResponse)
