@@ -1,13 +1,22 @@
 import uuid
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
-from sqlalchemy import delete, or_, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import QRToken, Transaction, User
+from app.models import QRToken, RewardCoupon, RewardTier, Transaction, User
 
-STAMPS_TARGET = 5
+STAMPS_TARGET = 7
+SHIFT_START_HOUR = 8
+SHIFT_END_HOUR = 23
+
+DEFAULT_TIERS = (
+    (1, 0, "Базовый", "Эспрессо / Американо"),
+    (2, 180_000, "Классика", "Капучино / Латте / Флэт Уайт"),
+    (3, 280_000, "Авторский", "Раф / Айс-латте / Авторские напитки"),
+)
 
 
 def _as_utc(dt: datetime) -> datetime:
@@ -16,10 +25,56 @@ def _as_utc(dt: datetime) -> datetime:
     return dt.astimezone(timezone.utc)
 
 
+def is_shift_open(tz: ZoneInfo, now_utc: datetime | None = None) -> bool:
+    now_local = (_as_utc(now_utc) if now_utc else datetime.now(timezone.utc)).astimezone(tz)
+    return SHIFT_START_HOUR <= now_local.hour < SHIFT_END_HOUR
+
+
+def ensure_shift_open(tz: ZoneInfo, now_utc: datetime | None = None) -> None:
+    if not is_shift_open(tz, now_utc=now_utc):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Кофейня закрыта, смена работает с 08:00 до 23:00",
+        )
+
+
+async def ensure_default_tiers(db: AsyncSession) -> list[RewardTier]:
+    tiers = (await db.execute(select(RewardTier).order_by(RewardTier.tier.asc()))).scalars().all()
+    if tiers:
+        return list(tiers)
+    created = [
+        RewardTier(tier=t, min_spent_uzs=m, title=title, drinks_description=desc)
+        for t, m, title, desc in DEFAULT_TIERS
+    ]
+    db.add_all(created)
+    await db.commit()
+    return created
+
+
+async def determine_reward_tier(db: AsyncSession, spent_uzs: int) -> RewardTier:
+    tiers = await ensure_default_tiers(db)
+    chosen = tiers[0]
+    for tier in sorted(tiers, key=lambda t: (t.min_spent_uzs, t.tier)):
+        if spent_uzs >= tier.min_spent_uzs:
+            chosen = tier
+    return chosen
+
+
+async def get_active_coupons(db: AsyncSession, user_id: int) -> list[tuple[RewardCoupon, RewardTier]]:
+    await ensure_default_tiers(db)
+    rows = (
+        await db.execute(
+            select(RewardCoupon, RewardTier)
+            .join(RewardTier, RewardCoupon.tier == RewardTier.tier)
+            .where(RewardCoupon.user_id == user_id, RewardCoupon.is_used.is_(False))
+            .order_by(RewardCoupon.created_at.asc(), RewardCoupon.id.asc())
+        )
+    ).all()
+    return [(coupon, tier) for coupon, tier in rows]
+
+
 async def issue_qr_token(db: AsyncSession, user: User, ttl_seconds: int) -> QRToken:
     now_utc = datetime.now(timezone.utc)
-    # Удаляем старые неиспользованные или протухшие токены этого клиента,
-    # чтобы таблица qr_tokens не разрасталась от автообновления каждые 60 сек.
     await db.execute(
         delete(QRToken)
         .where(
@@ -79,7 +134,6 @@ async def _claim_qr_token_atomically(db: AsyncSession, token: uuid.UUID) -> int:
     if user_id is not None:
         return user_id
 
-    # Определяем точную причину отказа (404 / 409 / 410)
     res = await db.execute(select(QRToken).where(QRToken.token == token))
     _validate_qr_state(res.scalar_one_or_none())
     raise HTTPException(
@@ -99,7 +153,18 @@ async def scan_qr_token(db: AsyncSession, token: uuid.UUID) -> User:
     return client
 
 
-async def apply_stamp(db: AsyncSession, token: uuid.UUID, barista: User) -> tuple[User, bool]:
+async def apply_stamp(
+    db: AsyncSession,
+    token: uuid.UUID,
+    barista: User,
+    amount_uzs: int,
+) -> tuple[User, RewardTier | None]:
+    if amount_uzs < 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Сумма покупки не может быть отрицательной",
+        )
+
     user_id = await _claim_qr_token_atomically(db, token)
 
     client_res = await db.execute(select(User).where(User.id == user_id).with_for_update())
@@ -108,27 +173,37 @@ async def apply_stamp(db: AsyncSession, token: uuid.UUID, barista: User) -> tupl
         await db.rollback()
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Клиент не найден")
 
-    earned_free_coffee = False
+    client.current_cycle_spent_uzs += amount_uzs
+    earned_tier: RewardTier | None = None
+
     if client.stamps_count < STAMPS_TARGET - 1:
         client.stamps_count += 1
     else:
+        earned_tier = await determine_reward_tier(db, client.current_cycle_spent_uzs)
+        db.add(RewardCoupon(user_id=client.id, tier=earned_tier.tier, is_used=False))
         client.stamps_count = 0
+        client.current_cycle_spent_uzs = 0
         client.free_coffees += 1
-        earned_free_coffee = True
 
     db.add(
         Transaction(
             client_id=client.id,
             barista_id=barista.id,
             action="stamp",
+            amount_uzs=amount_uzs,
         )
     )
     await db.commit()
     await db.refresh(client)
-    return client, earned_free_coffee
+    return client, earned_tier
 
 
-async def redeem_free_coffee(db: AsyncSession, token: uuid.UUID, barista: User) -> User:
+async def redeem_coupon(
+    db: AsyncSession,
+    token: uuid.UUID,
+    barista: User,
+    coupon_id: int,
+) -> tuple[User, RewardTier, int]:
     user_id = await _claim_qr_token_atomically(db, token)
 
     client_res = await db.execute(select(User).where(User.id == user_id).with_for_update())
@@ -137,21 +212,46 @@ async def redeem_free_coffee(db: AsyncSession, token: uuid.UUID, barista: User) 
         await db.rollback()
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Клиент не найден")
 
-    if client.free_coffees < 1:
+    coupon_res = await db.execute(
+        select(RewardCoupon)
+        .where(
+            RewardCoupon.id == coupon_id,
+            RewardCoupon.user_id == client.id,
+            RewardCoupon.is_used.is_(False),
+        )
+        .with_for_update()
+    )
+    coupon = coupon_res.scalar_one_or_none()
+    if coupon is None:
         await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="У клиента нет доступных бесплатных кофе",
+            detail="Выбранный купон не найден или уже использован",
         )
 
-    client.free_coffees -= 1
+    tier_res = await db.execute(select(RewardTier).where(RewardTier.tier == coupon.tier))
+    tier_info = tier_res.scalar_one()
+
+    coupon.is_used = True
+    remaining = (
+        await db.execute(
+            select(func.count(RewardCoupon.id)).where(
+                RewardCoupon.user_id == client.id,
+                RewardCoupon.is_used.is_(False),
+                RewardCoupon.id != coupon.id,
+            )
+        )
+    ).scalar_one()
+    client.free_coffees = int(remaining)
+
     db.add(
         Transaction(
             client_id=client.id,
             barista_id=barista.id,
             action="redeem",
+            amount_uzs=0,
         )
     )
     await db.commit()
     await db.refresh(client)
-    return client
+    return client, tier_info, int(remaining)

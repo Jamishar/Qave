@@ -4,8 +4,10 @@ import { AdminDatabase } from "./AdminDatabase";
 import { AdminShift } from "./AdminShift";
 import { AdminStaff } from "./AdminStaff";
 import { AdminStats } from "./AdminStats";
+import { AdminTiers } from "./AdminTiers";
 
 type AdminTab = "stats" | "shift" | "staff" | "broadcast";
+type StatsSubView = "summary" | "database" | "tiers";
 
 interface Props {
   role: "admin" | "manager";
@@ -14,11 +16,11 @@ interface Props {
 export function AdminPanel({ role }: Props) {
   const isAdmin = role === "admin";
   const [tab, setTab] = useState<AdminTab>(isAdmin ? "stats" : "shift");
-  const [showDatabase, setShowDatabase] = useState(false);
+  const [statsView, setStatsView] = useState<StatsSubView>("summary");
 
   const selectTab = (next: AdminTab) => {
     setTab(next);
-    setShowDatabase(false);
+    setStatsView("summary");
   };
 
   return (
@@ -58,14 +60,19 @@ export function AdminPanel({ role }: Props) {
 
       {isAdmin &&
         tab === "stats" &&
-        (showDatabase ? (
-          <AdminDatabase onBack={() => setShowDatabase(false)} />
+        (statsView === "database" ? (
+          <AdminDatabase onBack={() => setStatsView("summary")} />
+        ) : statsView === "tiers" ? (
+          <AdminTiers onBack={() => setStatsView("summary")} />
         ) : (
-          <AdminStats onOpenDatabase={() => setShowDatabase(true)} />
+          <AdminStats
+            onOpenDatabase={() => setStatsView("database")}
+            onOpenTiers={() => setStatsView("tiers")}
+          />
         ))}
       {tab === "shift" && <AdminShift />}
       {tab === "staff" && <AdminStaff currentRole={role} />}
-      {tab === "broadcast" && <AdminBroadcast />}
+      {tab === "broadcast" && <AdminBroadcast currentRole={role} />}
     </>
   );
 }

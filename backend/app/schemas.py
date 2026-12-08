@@ -5,13 +5,39 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 
+class RewardTierItem(BaseModel):
+    tier: int
+    min_spent_uzs: int
+    title: str
+    drinks_description: str
+
+
+class RewardTierUpdateRequest(BaseModel):
+    min_spent_uzs: int = Field(..., ge=0, le=50_000_000)
+    title: str = Field(..., min_length=1, max_length=64)
+    drinks_description: str = Field(default="", max_length=500)
+
+
+class CouponItem(BaseModel):
+    id: int
+    tier: int
+    title: str
+    drinks_description: str
+    created_at: datetime
+
+
 class UserProfileResponse(BaseModel):
     id: int
     telegram_id: int
     role: Literal["client", "barista", "manager", "admin"]
     barista_name: str | None = None
     stamps_count: int
+    stamps_target: int = 7
+    current_cycle_spent_uzs: int = 0
     free_coffees: int
+    coupons: list[CouponItem] = []
+    tiers: list[RewardTierItem] = []
+    is_shift_open: bool = True
     coffee_shop_name: str
 
 
@@ -25,11 +51,24 @@ class TokenRequest(BaseModel):
     token: UUID
 
 
+class StampRequest(BaseModel):
+    token: UUID
+    amount_uzs: int = Field(default=0, ge=0, le=50_000_000)
+
+
+class RedeemRequest(BaseModel):
+    token: UUID
+    coupon_id: int
+
+
 class ScannedClientResponse(BaseModel):
     client_id: int
     telegram_id: int
     stamps_count: int
+    stamps_target: int = 7
+    current_cycle_spent_uzs: int = 0
     free_coffees: int
+    coupons: list[CouponItem] = []
 
 
 class ActionResultResponse(BaseModel):
@@ -37,8 +76,14 @@ class ActionResultResponse(BaseModel):
     action: Literal["stamp", "redeem"]
     client_id: int
     stamps_count: int
+    current_cycle_spent_uzs: int = 0
     free_coffees: int
     earned_free_coffee: bool = False
+    earned_tier: RewardTierItem | None = None
+
+
+class BroadcastClickRequest(BaseModel):
+    broadcast_id: int
 
 
 class AdminStatsResponse(BaseModel):
@@ -73,6 +118,7 @@ class AdminUserItem(BaseModel):
     role: str
     barista_name: str | None = None
     stamps_count: int
+    current_cycle_spent_uzs: int = 0
     free_coffees: int
     total_stamps: int = 0
     last_visit_at: datetime | None = None
@@ -124,6 +170,7 @@ class ShiftTransactionItem(BaseModel):
     client_label: str
     barista_id: int
     barista_name: str
+    amount_uzs: int = 0
     created_at: datetime
 
 
@@ -152,10 +199,13 @@ class BroadcastAcceptedResponse(BaseModel):
 
 class BroadcastItem(BaseModel):
     id: int
+    author_name: str = "Система"
+    source_slot: str | None = None
     text: str
     has_image: bool
     delivered_count: int
     blocked_count: int
+    clicks_count: int = 0
     status: str
     created_at: datetime
     updated_at: datetime | None = None
@@ -170,3 +220,12 @@ class BroadcastsPageResponse(BaseModel):
 
 class BroadcastEditRequest(BaseModel):
     text: str = Field(default="", max_length=4096)
+
+
+class AutoBroadcastSlotItem(BaseModel):
+    slot_time: str
+    text: str
+    has_image: bool
+    is_enabled: bool
+    updated_by_name: str | None = None
+    updated_at: datetime | None = None

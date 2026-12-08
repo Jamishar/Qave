@@ -1,10 +1,11 @@
 import WebApp from "@twa-dev/sdk";
 import type {
   ActionResult,
-  AdjustStampsResponse,
+  AdjustStampsResult,
   AdminReport,
   AdminStats,
   AdminUsersPage,
+  AutoBroadcastSlot,
   BaristaItem,
   BroadcastItem,
   BroadcastsPage,
@@ -12,6 +13,7 @@ import type {
   InviteCreateResponse,
   QRTokenResponse,
   ReportPeriod,
+  RewardTier,
   ScannedClient,
   ShiftSummary,
   StaffRole,
@@ -96,21 +98,26 @@ function buildReportQuery(q: ReportQueryParams): string {
 export const api = {
   getMe: () => request<UserProfile>("/api/me"),
   createQr: () => request<QRTokenResponse>("/api/qr", { method: "POST" }),
+  trackBroadcastClick: (broadcast_id: number) =>
+    request<{ ok: boolean }>("/api/broadcast-click", {
+      method: "POST",
+      body: JSON.stringify({ broadcast_id }),
+    }),
 
   scanQr: (token: string) =>
     request<ScannedClient>("/api/barista/scan", {
       method: "POST",
       body: JSON.stringify({ token }),
     }),
-  addStamp: (token: string) =>
+  addStamp: (token: string, amount_uzs: number) =>
     request<ActionResult>("/api/barista/stamp", {
       method: "POST",
-      body: JSON.stringify({ token }),
+      body: JSON.stringify({ token, amount_uzs }),
     }),
-  redeemCoffee: (token: string) =>
+  redeemCoffee: (token: string, coupon_id: number) =>
     request<ActionResult>("/api/barista/redeem", {
       method: "POST",
-      body: JSON.stringify({ token }),
+      body: JSON.stringify({ token, coupon_id }),
     }),
 
   getStats: () => request<AdminStats>("/api/admin/stats"),
@@ -121,6 +128,13 @@ export const api = {
       `/api/admin/report/export?${buildReportQuery(q)}`,
       { method: "POST" }
     ),
+
+  getTiers: () => request<RewardTier[]>("/api/admin/tiers"),
+  updateTier: (tier: number, payload: { min_spent_uzs: number; title: string; drinks_description: string }) =>
+    request<RewardTier>(`/api/admin/tiers/${tier}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
 
   getUsers: (
     limit = 50,
@@ -159,7 +173,7 @@ export const api = {
 
   getShift: () => request<ShiftSummary>("/api/admin/shift"),
   adjustStamps: (query: string, delta: 1 | -1) =>
-    request<AdjustStampsResponse>("/api/admin/shift/adjust", {
+    request<AdjustStampsResult>("/api/admin/shift/adjust", {
       method: "POST",
       body: JSON.stringify({ query, delta }),
     }),
@@ -193,4 +207,22 @@ export const api = {
     request<{ status: string; message: string }>(`/api/admin/broadcasts/${id}`, {
       method: "DELETE",
     }),
+
+  getBroadcastSlots: () => request<AutoBroadcastSlot[]>("/api/admin/broadcasts/slots"),
+  updateBroadcastSlot: (
+    slotTime: string,
+    payload: { text: string; isEnabled: boolean; clearImage?: boolean; image?: File | null }
+  ) => {
+    const formData = new FormData();
+    formData.append("text", payload.text);
+    formData.append("is_enabled", String(payload.isEnabled));
+    formData.append("clear_image", String(Boolean(payload.clearImage)));
+    if (payload.image) {
+      formData.append("image", payload.image);
+    }
+    return request<AutoBroadcastSlot>(`/api/admin/broadcasts/slots/${encodeURIComponent(slotTime)}`, {
+      method: "PUT",
+      body: formData,
+    });
+  },
 };

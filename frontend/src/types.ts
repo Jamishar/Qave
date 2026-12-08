@@ -2,6 +2,22 @@ export type UserRole = "client" | "barista" | "manager" | "admin";
 export type StaffRole = "barista" | "manager" | "admin";
 export type ReportPeriod = "day" | "month" | "quarter" | "year" | "all";
 export type ClientFilter = "all" | "free" | "inactive" | "blocked";
+export type ShiftAction = "stamp" | "redeem" | "adjust_plus" | "adjust_minus";
+
+export interface RewardTier {
+  tier: number;
+  min_spent_uzs: number;
+  title: string;
+  drinks_description: string;
+}
+
+export interface CouponItem {
+  id: number;
+  tier: number;
+  title: string;
+  drinks_description: string;
+  created_at: string;
+}
 
 export interface UserProfile {
   id: number;
@@ -9,7 +25,12 @@ export interface UserProfile {
   role: UserRole;
   barista_name: string | null;
   stamps_count: number;
+  stamps_target: number;
+  current_cycle_spent_uzs: number;
   free_coffees: number;
+  coupons: CouponItem[];
+  tiers: RewardTier[];
+  is_shift_open: boolean;
   coffee_shop_name: string;
 }
 
@@ -23,7 +44,10 @@ export interface ScannedClient {
   client_id: number;
   telegram_id: number;
   stamps_count: number;
+  stamps_target: number;
+  current_cycle_spent_uzs: number;
   free_coffees: number;
+  coupons: CouponItem[];
 }
 
 export interface ActionResult {
@@ -31,8 +55,10 @@ export interface ActionResult {
   action: "stamp" | "redeem";
   client_id: number;
   stamps_count: number;
+  current_cycle_spent_uzs: number;
   free_coffees: number;
   earned_free_coffee: boolean;
+  earned_tier: RewardTier | null;
 }
 
 export interface AdminStats {
@@ -67,6 +93,7 @@ export interface AdminUserItem {
   role: UserRole;
   barista_name: string | null;
   stamps_count: number;
+  current_cycle_spent_uzs: number;
   free_coffees: number;
   total_stamps: number;
   last_visit_at: string | null;
@@ -99,10 +126,13 @@ export interface InviteCreateResponse {
 
 export interface BroadcastItem {
   id: number;
+  author_name: string;
+  source_slot: string | null;
   text: string;
   has_image: boolean;
   delivered_count: number;
   blocked_count: number;
+  clicks_count: number;
   status: string;
   created_at: string;
   updated_at: string | null;
@@ -115,7 +145,14 @@ export interface BroadcastsPage {
   items: BroadcastItem[];
 }
 
-export type ShiftAction = "stamp" | "redeem" | "adjust_plus" | "adjust_minus";
+export interface AutoBroadcastSlot {
+  slot_time: string;
+  text: string;
+  has_image: boolean;
+  is_enabled: boolean;
+  updated_by_name: string | null;
+  updated_at: string | null;
+}
 
 export interface ShiftTransactionItem {
   id: number;
@@ -124,6 +161,7 @@ export interface ShiftTransactionItem {
   client_label: string;
   barista_id: number;
   barista_name: string;
+  amount_uzs: number;
   created_at: string;
 }
 
@@ -133,7 +171,7 @@ export interface ShiftSummary {
   transactions: ShiftTransactionItem[];
 }
 
-export interface AdjustStampsResponse {
+export interface AdjustStampsResult {
   client_id: number;
   client_label: string;
   stamps_count: number;

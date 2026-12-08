@@ -460,7 +460,7 @@ export function AdminDatabase({ onBack }: Props) {
                     <div className="client-row-top">
                       <span className="client-name">{getDisplayName(u)}</span>
                       <div className="client-badges">
-                        <span className="mini-badge">☕ {u.stamps_count}/5</span>
+                        <span className="mini-badge">☕ {u.stamps_count}/7</span>
                         {u.free_coffees > 0 && (
                           <span className="mini-badge gold">🎁 {u.free_coffees}</span>
                         )}

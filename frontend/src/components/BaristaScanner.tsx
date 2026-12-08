@@ -3,12 +3,37 @@ import WebApp from "@twa-dev/sdk";
 import { api } from "../api/client";
 import type { ActionResult, ScannedClient } from "../types";
 
-export function BaristaScanner() {
+const QUICK_AMOUNTS = [25000, 30000, 35000, 40000, 45000];
+
+function formatUzs(amount: number): string {
+  return `${amount.toLocaleString("ru-RU")} сум`;
+}
+
+interface Props {
+  isShiftOpen: boolean;
+}
+
+export function BaristaScanner({ isShiftOpen }: Props) {
   const [activeToken, setActiveToken] = useState<string | null>(null);
   const [client, setClient] = useState<ScannedClient | null>(null);
+  const [amountInput, setAmountInput] = useState<string>("30000");
   const [result, setResult] = useState<ActionResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  if (!isShiftOpen) {
+    return (
+      <section className="card">
+        <h2 className="card-title">Сканер бариста</h2>
+        <div className="alert alert-error">
+          <b>Кофейня закрыта.</b> Смена работает с <b>08:00 до 23:00</b> (время Ташкента).
+        </div>
+        <p className="muted">
+          Начисление штампов и списание купонов автоматически откроются в 08:00.
+        </p>
+      </section>
+    );
+  }
 
   const handleScannedToken = async (rawToken: string) => {
     const token = rawToken.trim();
@@ -53,25 +78,49 @@ export function BaristaScanner() {
     }
   };
 
-  const handleAction = async (kind: "stamp" | "redeem") => {
+  const handleStamp = async () => {
     if (!activeToken) return;
+    const parsed = Number(amountInput.replace(/\s+/g, ""));
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      setError("Введите корректную сумму покупки в сумах");
+      return;
+    }
+
     setBusy(true);
     setError(null);
     try {
-      const res =
-        kind === "stamp"
-          ? await api.addStamp(activeToken)
-          : await api.redeemCoffee(activeToken);
+      const res = await api.addStamp(activeToken, Math.round(parsed));
       setResult(res);
       setClient(null);
       setActiveToken(null);
       try {
         WebApp.HapticFeedback?.notificationOccurred("success");
       } catch {
-        // ignore outside Telegram
+        // ignore
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Ошибка выполнения операции");
+      setError(err instanceof Error ? err.message : "Ошибка начисления штампа");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRedeem = async (couponId: number) => {
+    if (!activeToken) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api.redeemCoffee(activeToken, couponId);
+      setResult(res);
+      setClient(null);
+      setActiveToken(null);
+      try {
+        WebApp.HapticFeedback?.notificationOccurred("success");
+      } catch {
+        // ignore
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Ошибка списания купона");
     } finally {
       setBusy(false);
     }
@@ -86,7 +135,7 @@ export function BaristaScanner() {
 
   return (
     <section className="card">
-      <h2 className="card-title">Сканер бармена</h2>
+      <h2 className="card-title">Сканер бариста</h2>
 
       {error && <div className="alert alert-error">{error}</div>}
 
@@ -94,10 +143,10 @@ export function BaristaScanner() {
         <div className="alert alert-success">
           <b>Готово!</b>{" "}
           {result.action === "stamp"
-            ? result.earned_free_coffee
-              ? `Начислен 5-й штамп! Клиенту #${result.client_id} добавлен бесплатный кофе (всего: ${result.free_coffees}).`
-              : `Начислен +1 штамп клиенту #${result.client_id} (сейчас ${result.stamps_count} из 5).`
-            : `Списан 1 бесплатный кофе у клиента #${result.client_id} (осталось: ${result.free_coffees}).`}
+            ? result.earned_tier
+              ? `Начислен 7-й штамп! Клиенту #${result.client_id} выдан купон: Уровень ${result.earned_tier.tier} (${result.earned_tier.title}).`
+              : `Начислен +1 штамп клиенту #${result.client_id} (сейчас ${result.stamps_count} из 7).`
+            : `Подарочный купон списан у клиента #${result.client_id} (осталось: ${result.free_coffees}).`}
         </div>
       )}
 
@@ -110,31 +159,78 @@ export function BaristaScanner() {
             </div>
             <div className="stat-tile">
               <span className="stat-label">Штампы</span>
-              <span className="stat-value">{client.stamps_count} / 5</span>
+              <span className="stat-value">
+                {client.stamps_count} / {client.stamps_target}
+              </span>
             </div>
             <div className="stat-tile" style={{ gridColumn: "1 / -1" }}>
-              <span className="stat-label">Доступно бесплатных кофе</span>
-              <span className="stat-value">{client.free_coffees}</span>
+              <span className="stat-label">Сумма за текущий цикл</span>
+              <span className="stat-value" style={{ fontSize: 20 }}>
+                {formatUzs(client.current_cycle_spent_uzs)}
+              </span>
             </div>
+          </div>
+
+          <label className="field-label">
+            Сумма покупки (сум)
+            <input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              step={1000}
+              className="input"
+              value={amountInput}
+              onChange={(e) => setAmountInput(e.target.value)}
+            />
+          </label>
+
+          <div className="chip-row">
+            {QUICK_AMOUNTS.map((val) => (
+              <button
+                key={val}
+                type="button"
+                className={`chip ${Number(amountInput) === val ? "active" : ""}`}
+                onClick={() => setAmountInput(String(val))}
+              >
+                {(val / 1000).toFixed(0)}к
+              </button>
+            ))}
           </div>
 
           <button
             type="button"
             className="btn btn-primary"
             disabled={busy}
-            onClick={() => void handleAction("stamp")}
+            onClick={() => void handleStamp()}
           >
             {busy ? "Сохраняем..." : "+1 штамп"}
           </button>
 
-          <button
-            type="button"
-            className="btn btn-secondary"
-            disabled={busy || client.free_coffees < 1}
-            onClick={() => void handleAction("redeem")}
-          >
-            Списать бесплатный кофе ({client.free_coffees})
-          </button>
+          {client.coupons.length > 0 && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <div style={{ fontWeight: 700, fontSize: 14 }}>
+                Активные купоны ({client.coupons.length}):
+              </div>
+              {client.coupons.map((coupon) => (
+                <div key={coupon.id} className="list-item">
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: 14 }}>
+                      🎁 Уровень {coupon.tier} · {coupon.title}
+                    </div>
+                    <div className="muted">{coupon.drinks_description}</div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={busy}
+                    onClick={() => void handleRedeem(coupon.id)}
+                  >
+                    Списать
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
 
           <button type="button" className="btn btn-danger" disabled={busy} onClick={reset}>
             Отмена
@@ -143,7 +239,7 @@ export function BaristaScanner() {
       ) : (
         <>
           <p className="muted">
-            Отсканируйте QR-код на экране клиента, чтобы начислить +1 штамп или списать бесплатный кофе.
+            Отсканируйте QR-код на экране клиента, чтобы начислить +1 штамп (с суммой чека) или списать подарочный купон.
           </p>
 
           <button

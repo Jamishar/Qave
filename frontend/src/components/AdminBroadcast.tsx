@@ -1,8 +1,10 @@
 import { ChangeEvent, FormEvent, useCallback, useEffect, useState } from "react";
 import { api } from "../api/client";
-import type { BroadcastItem, BroadcastsPage } from "../types";
+import type { AutoBroadcastSlot, BroadcastItem, BroadcastsPage } from "../types";
 
 const HISTORY_PAGE_SIZE = 7;
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const IMAGE_ACCEPT = "image/jpeg,image/png,image/webp,image/heic,image/heif,image/*";
 
 function formatDateTime(iso: string): string {
   const dt = new Date(iso);
@@ -15,7 +17,16 @@ function formatDateTime(iso: string): string {
   });
 }
 
-export function AdminBroadcast() {
+interface Props {
+  currentRole: "admin" | "manager";
+}
+
+type BroadcastSubTab = "manual" | "slots";
+
+export function AdminBroadcast({ currentRole }: Props) {
+  const isAdmin = currentRole === "admin";
+  const [subTab, setSubTab] = useState<BroadcastSubTab>("manual");
+
   // Новая рассылка
   const [text, setText] = useState("");
   const [image, setImage] = useState<File | null>(null);
@@ -33,10 +44,19 @@ export function AdminBroadcast() {
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [historyNotice, setHistoryNotice] = useState<string | null>(null);
 
-  // Редактирование
+  // Редактирование (только admin)
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editText, setEditText] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
+
+  // Авто-слоты 08:00 / 12:00 / 18:00
+  const [slots, setSlots] = useState<AutoBroadcastSlot[]>([]);
+  const [slotFiles, setSlotFiles] = useState<Record<string, File | null>>({});
+  const [slotClearImage, setSlotClearImage] = useState<Record<string, boolean>>({});
+  const [loadingSlots, setLoadingSlots] = useState(false);
+  const [savingSlot, setSavingSlot] = useState<string | null>(null);
+  const [slotError, setSlotError] = useState<string | null>(null);
+  const [slotNotice, setSlotNotice] = useState<string | null>(null);
 
   const loadHistory = useCallback(async () => {
     setLoadingHistory(true);
@@ -51,9 +71,25 @@ export function AdminBroadcast() {
     }
   }, [offset, dateFrom, dateTo]);
 
+  const loadSlots = useCallback(async () => {
+    setLoadingSlots(true);
+    setSlotError(null);
+    try {
+      setSlots(await api.getBroadcastSlots());
+    } catch (err) {
+      setSlotError(err instanceof Error ? err.message : "Не удалось загрузить авто-слоты");
+    } finally {
+      setLoadingSlots(false);
+    }
+  }, []);
+
   useEffect(() => {
-    void loadHistory();
-  }, [loadHistory]);
+    if (subTab === "manual") {
+      void loadHistory();
+    } else {
+      void loadSlots();
+    }
+  }, [subTab, loadHistory, loadSlots]);
 
   useEffect(() => {
     if (!image) {
@@ -67,16 +103,22 @@ export function AdminBroadcast() {
 
   const maxLength = image ? 1024 : 4096;
 
+  const validateImageFile = (file: File | null): string | null => {
+    if (!file) return null;
+    if (!file.type.startsWith("image/")) {
+      return "Можно выбрать только фотографию (JPG, PNG, WebP)";
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      return "Размер изображения не должен превышать 8 МБ";
+    }
+    return null;
+  };
+
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0] || null;
-    if (file && !file.type.startsWith("image/")) {
-      setError("Можно выбрать только фотографию (JPG, PNG, WebP)");
-      setImage(null);
-      e.target.value = "";
-      return;
-    }
-    if (file && file.size > 8 * 1024 * 1024) {
-      setError("Размер изображения не должен превышать 8 МБ");
+    const validationErr = validateImageFile(file);
+    if (validationErr) {
+      setError(validationErr);
       setImage(null);
       e.target.value = "";
       return;
@@ -161,231 +203,398 @@ export function AdminBroadcast() {
     }
   };
 
+  const updateLocalSlot = (slotTime: string, patch: Partial<AutoBroadcastSlot>) => {
+    setSlots((prev) =>
+      prev.map((s) => (s.slot_time === slotTime ? { ...s, ...patch } : s))
+    );
+  };
+
+  const handleSlotFileChange = (slotTime: string, e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] || null;
+    const validationErr = validateImageFile(file);
+    if (validationErr) {
+      setSlotError(validationErr);
+      e.target.value = "";
+      return;
+    }
+    setSlotError(null);
+    setSlotFiles((prev) => ({ ...prev, [slotTime]: file }));
+    setSlotClearImage((prev) => ({ ...prev, [slotTime]: false }));
+  };
+
+  const handleSaveSlot = async (slot: AutoBroadcastSlot) => {
+    setSavingSlot(slot.slot_time);
+    setSlotError(null);
+    setSlotNotice(null);
+    try {
+      const updated = await api.updateBroadcastSlot(slot.slot_time, {
+        text: slot.text,
+        isEnabled: slot.is_enabled,
+        clearImage: Boolean(slotClearImage[slot.slot_time]),
+        image: slotFiles[slot.slot_time] || null,
+      });
+      setSlots((prev) => prev.map((s) => (s.slot_time === updated.slot_time ? updated : s)));
+      setSlotFiles((prev) => ({ ...prev, [slot.slot_time]: null }));
+      setSlotClearImage((prev) => ({ ...prev, [slot.slot_time]: false }));
+      setSlotNotice(`Авто-слот ${updated.slot_time} сохранён.`);
+    } catch (err) {
+      setSlotError(err instanceof Error ? err.message : "Не удалось сохранить слот");
+    } finally {
+      setSavingSlot(null);
+    }
+  };
+
   const total = history?.total ?? 0;
 
   return (
     <>
-      <section className="card">
-        <h2 className="card-title">Новая рассылка</h2>
-        <p className="muted">
-          Сообщение уйдёт всем клиентам, которые не заблокировали бота. По окончании в чат бота придёт отчёт.
-        </p>
+      <div className="sub-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === "manual"}
+          className={`sub-tab ${subTab === "manual" ? "active" : ""}`}
+          onClick={() => setSubTab("manual")}
+        >
+          Рассылка и история
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === "slots"}
+          className={`sub-tab ${subTab === "slots" ? "active" : ""}`}
+          onClick={() => setSubTab("slots")}
+        >
+          Авто-слоты (08/12/18)
+        </button>
+      </div>
 
-        {error && <div className="alert alert-error">{error}</div>}
-        {success && <div className="alert alert-success">{success}</div>}
+      {subTab === "manual" ? (
+        <>
+          <section className="card">
+            <h2 className="card-title">Новая рассылка</h2>
+            <p className="muted">
+              Сообщение уйдёт всем клиентам, которые не заблокировали бота. К посту автоматически добавится кнопка «Открыть карту» для учёта переходов.
+            </p>
 
-        <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          <label className="field-label">
-            Текст сообщения ({text.length} / {maxLength})
-            <textarea
-              className="textarea"
-              maxLength={maxLength}
-              placeholder="Например: Сегодня двойные бонусы на сезонный раф!"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-            />
-          </label>
+            {error && <div className="alert alert-error">{error}</div>}
+            {success && <div className="alert alert-success">{success}</div>}
 
-          <label className="field-label">
-            Фото (опционально, до 8 МБ)
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/*"
-              onChange={handleFileChange}
-            />
-          </label>
+            <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <label className="field-label">
+                Текст сообщения ({text.length} / {maxLength})
+                <textarea
+                  className="textarea"
+                  maxLength={maxLength}
+                  placeholder="Например: Сегодня двойные бонусы на сезонный раф!"
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                />
+              </label>
 
-          {previewUrl && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <img src={previewUrl} alt="Предпросмотр" className="preview-img" />
+              <label className="field-label">
+                Фото (опционально, до 8 МБ)
+                <input type="file" accept={IMAGE_ACCEPT} onChange={handleFileChange} />
+              </label>
+
+              {previewUrl && (
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  <img src={previewUrl} alt="Предпросмотр" className="preview-img" />
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => setImage(null)}
+                  >
+                    Убрать фото
+                  </button>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={sending || (!text.trim() && !image)}
+              >
+                {sending ? "Запускаем..." : "Отправить всем"}
+              </button>
+            </form>
+          </section>
+
+          <section className="card">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <h2 className="card-title">История рассылок</h2>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={() => setImage(null)}
+                onClick={() => void loadHistory()}
+                disabled={loadingHistory}
               >
-                Убрать картинку
+                Обновить
               </button>
             </div>
-          )}
 
-          <button
-            type="submit"
-            className="btn btn-primary"
-            disabled={sending || (!text.trim() && !image)}
-          >
-            {sending ? "Запускаем..." : "Отправить всем"}
-          </button>
-        </form>
-      </section>
+            <div className="date-range-row">
+              <label className="field-label">
+                С даты
+                <input
+                  type="date"
+                  className="input"
+                  value={dateFrom}
+                  onChange={(e) => {
+                    setDateFrom(e.target.value);
+                    setOffset(0);
+                  }}
+                />
+              </label>
+              <label className="field-label">
+                По дату
+                <input
+                  type="date"
+                  className="input"
+                  value={dateTo}
+                  onChange={(e) => {
+                    setDateTo(e.target.value);
+                    setOffset(0);
+                  }}
+                />
+              </label>
+            </div>
 
-      <section className="card">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <h2 className="card-title">История рассылок</h2>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => void loadHistory()}
-            disabled={loadingHistory}
-          >
-            Обновить
-          </button>
-        </div>
+            {(dateFrom || dateTo) && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  setDateFrom("");
+                  setDateTo("");
+                  setOffset(0);
+                }}
+              >
+                Сбросить фильтр дат
+              </button>
+            )}
 
-        <div className="date-range-row">
-          <label className="field-label">
-            С даты
-            <input
-              type="date"
-              className="input"
-              value={dateFrom}
-              onChange={(e) => {
-                setDateFrom(e.target.value);
-                setOffset(0);
-              }}
-            />
-          </label>
-          <label className="field-label">
-            По дату
-            <input
-              type="date"
-              className="input"
-              value={dateTo}
-              onChange={(e) => {
-                setDateTo(e.target.value);
-                setOffset(0);
-              }}
-            />
-          </label>
-        </div>
+            <p className="muted">
+              Показываются по 7 последних рассылок (всего: {total}).
+              {isAdmin && " Редактирование и удаление в чатах доступны в течение 48 ч."}
+            </p>
 
-        {(dateFrom || dateTo) && (
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => {
-              setDateFrom("");
-              setDateTo("");
-              setOffset(0);
-            }}
-          >
-            Сбросить фильтр дат
-          </button>
-        )}
+            {historyNotice && <div className="alert alert-success">{historyNotice}</div>}
+            {historyError && <div className="alert alert-error">{historyError}</div>}
 
-        <p className="muted">
-          Показываются по 7 последних рассылок (всего: {total}). Telegram позволяет удалять и менять сообщения в чатах в течение 48 ч.
-        </p>
+            {loadingHistory ? (
+              <p className="muted">Загружаем историю...</p>
+            ) : !history || history.items.length === 0 ? (
+              <p className="muted">Рассылок за выбранный период нет.</p>
+            ) : (
+              <div className="list">
+                {history.items.map((item) => {
+                  const isEditing = editingId === item.id;
+                  const editMax = item.has_image ? 1024 : 4096;
+                  return (
+                    <div key={item.id} className="broadcast-card">
+                      <div className="broadcast-meta">
+                        <span>
+                          <b>#{item.id}</b> • {formatDateTime(item.created_at)}
+                        </span>
+                        <div className="client-badges">
+                          {item.source_slot && (
+                            <span className="mini-badge gold">⏰ {item.source_slot}</span>
+                          )}
+                          {item.has_image && <span className="mini-badge">📷 Фото</span>}
+                        </div>
+                      </div>
 
-        {historyNotice && <div className="alert alert-success">{historyNotice}</div>}
-        {historyError && <div className="alert alert-error">{historyError}</div>}
+                      <div className="broadcast-meta">
+                        <span>
+                          Запустил: <b>{item.author_name}</b>
+                        </span>
+                        <div className="client-badges">
+                          <span className="mini-badge">
+                            {item.status === "sending" ? "Отправка..." : `✓ ${item.delivered_count}`}
+                          </span>
+                          <span className="mini-badge">✕ {item.blocked_count}</span>
+                          <span className="mini-badge gold">👆 {item.clicks_count}</span>
+                        </div>
+                      </div>
 
-        {loadingHistory ? (
-          <p className="muted">Загружаем историю...</p>
-        ) : !history || history.items.length === 0 ? (
-          <p className="muted">Рассылок за выбранный период нет.</p>
-        ) : (
-          <div className="list">
-            {history.items.map((item) => {
-              const isEditing = editingId === item.id;
-              const editMax = item.has_image ? 1024 : 4096;
-              return (
-                <div key={item.id} className="broadcast-card">
-                  <div className="broadcast-meta">
-                    <span>
-                      <b>#{item.id}</b> • {formatDateTime(item.created_at)}
-                    </span>
-                    <div className="client-badges">
-                      {item.has_image && <span className="mini-badge">📷 Фото</span>}
-                      <span className="mini-badge">
-                        {item.status === "sending"
-                          ? "Отправка..."
-                          : `✓ ${item.delivered_count}`}
-                      </span>
+                      {isEditing ? (
+                        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                          <textarea
+                            className="textarea"
+                            maxLength={editMax}
+                            value={editText}
+                            onChange={(e) => setEditText(e.target.value)}
+                          />
+                          <div className="broadcast-actions">
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              disabled={savingEdit}
+                              onClick={() => void handleSaveEdit(item)}
+                            >
+                              {savingEdit ? "Сохраняем..." : "Сохранить"}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              disabled={savingEdit}
+                              onClick={() => setEditingId(null)}
+                            >
+                              Отмена
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="broadcast-text">
+                            {item.text || <span className="muted">(без текста, только фото)</span>}
+                          </div>
+                          {item.updated_at && (
+                            <div className="muted" style={{ fontSize: 11 }}>
+                              Изменено: {formatDateTime(item.updated_at)}
+                            </div>
+                          )}
+                          {isAdmin && (
+                            <div className="broadcast-actions">
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => startEdit(item)}
+                              >
+                                Изменить
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-danger btn-sm"
+                                onClick={() => void handleDelete(item)}
+                              >
+                                Удалить
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      )}
                     </div>
-                  </div>
+                  );
+                })}
+              </div>
+            )}
 
-                  {isEditing ? (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {total > HISTORY_PAGE_SIZE && (
+              <div className="pagination-row">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={offset === 0 || loadingHistory}
+                  onClick={() => setOffset(Math.max(0, offset - HISTORY_PAGE_SIZE))}
+                >
+                  ← Пред. 7
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={offset + HISTORY_PAGE_SIZE >= total || loadingHistory}
+                  onClick={() => setOffset(offset + HISTORY_PAGE_SIZE)}
+                >
+                  След. 7 →
+                </button>
+              </div>
+            )}
+          </section>
+        </>
+      ) : (
+        <section className="card">
+          <h2 className="card-title">Авто-рассылки по времени</h2>
+          <p className="muted">
+            Включённые слоты автоматически уходят активным гостям каждый день по времени Ташкента (`Asia/Tashkent`).
+          </p>
+
+          {slotNotice && <div className="alert alert-success">{slotNotice}</div>}
+          {slotError && <div className="alert alert-error">{slotError}</div>}
+
+          {loadingSlots ? (
+            <p className="muted">Загружаем слоты...</p>
+          ) : (
+            <div className="list">
+              {slots.map((slot) => {
+                const pendingFile = slotFiles[slot.slot_time];
+                const willHaveImage =
+                  Boolean(pendingFile) || (slot.has_image && !slotClearImage[slot.slot_time]);
+                return (
+                  <div key={slot.slot_time} className="broadcast-card">
+                    <div className="toggle-row">
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: 16 }}>⏰ {slot.slot_time}</div>
+                        {slot.updated_by_name && (
+                          <div className="muted" style={{ fontSize: 11 }}>
+                            Настроил: {slot.updated_by_name}
+                          </div>
+                        )}
+                      </div>
+                      <label className="toggle-label">
+                        <input
+                          type="checkbox"
+                          checked={slot.is_enabled}
+                          onChange={(e) =>
+                            updateLocalSlot(slot.slot_time, { is_enabled: e.target.checked })
+                          }
+                        />
+                        <span>{slot.is_enabled ? "Вкл" : "Выкл"}</span>
+                      </label>
+                    </div>
+
+                    <label className="field-label">
+                      Текст слота
                       <textarea
                         className="textarea"
-                        maxLength={editMax}
-                        value={editText}
-                        onChange={(e) => setEditText(e.target.value)}
+                        style={{ minHeight: 82 }}
+                        maxLength={willHaveImage ? 1024 : 4096}
+                        placeholder="Текст сообщения для этого времени..."
+                        value={slot.text}
+                        onChange={(e) =>
+                          updateLocalSlot(slot.slot_time, { text: e.target.value })
+                        }
                       />
-                      <div className="broadcast-actions">
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          disabled={savingEdit}
-                          onClick={() => void handleSaveEdit(item)}
-                        >
-                          {savingEdit ? "Сохраняем..." : "Сохранить"}
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          disabled={savingEdit}
-                          onClick={() => setEditingId(null)}
-                        >
-                          Отмена
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="broadcast-text">
-                        {item.text || <span className="muted">(без текста, только фото)</span>}
-                      </div>
-                      {item.updated_at && (
-                        <div className="muted" style={{ fontSize: 11 }}>
-                          Изменено: {formatDateTime(item.updated_at)}
-                        </div>
-                      )}
-                      <div className="broadcast-actions">
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          onClick={() => startEdit(item)}
-                        >
-                          Изменить
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-danger btn-sm"
-                          onClick={() => void handleDelete(item)}
-                        >
-                          Удалить
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
+                    </label>
 
-        {total > HISTORY_PAGE_SIZE && (
-          <div className="pagination-row">
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              disabled={offset === 0 || loadingHistory}
-              onClick={() => setOffset(Math.max(0, offset - HISTORY_PAGE_SIZE))}
-            >
-              ← Пред. 7
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              disabled={offset + HISTORY_PAGE_SIZE >= total || loadingHistory}
-              onClick={() => setOffset(offset + HISTORY_PAGE_SIZE)}
-            >
-              След. 7 →
-            </button>
-          </div>
-        )}
-      </section>
+                    <label className="field-label">
+                      Фото (до 8 МБ){willHaveImage ? " — прикреплено ✓" : ""}
+                      <input
+                        type="file"
+                        accept={IMAGE_ACCEPT}
+                        onChange={(e) => handleSlotFileChange(slot.slot_time, e)}
+                      />
+                    </label>
+
+                    {willHaveImage && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => {
+                          setSlotFiles((prev) => ({ ...prev, [slot.slot_time]: null }));
+                          setSlotClearImage((prev) => ({ ...prev, [slot.slot_time]: true }));
+                        }}
+                      >
+                        Убрать фото слота
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={savingSlot === slot.slot_time}
+                      onClick={() => void handleSaveSlot(slot)}
+                    >
+                      {savingSlot === slot.slot_time ? "Сохраняем..." : `Сохранить ${slot.slot_time}`}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
     </>
   );
 }

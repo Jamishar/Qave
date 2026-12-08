@@ -15,7 +15,7 @@ from sqlalchemy.orm import aliased
 from app.bot.bot import get_bot
 from app.config import Settings, get_settings
 from app.database import async_session_maker, get_db
-from app.models import Broadcast, InviteToken, Transaction, User
+from app.models import AutoBroadcastSlot, Broadcast, InviteToken, RewardCoupon, RewardTier, Transaction, User
 from app.schemas import (
     AdjustStampsRequest,
     AdjustStampsResponse,
@@ -23,6 +23,7 @@ from app.schemas import (
     AdminStatsResponse,
     AdminUserItem,
     AdminUsersPageResponse,
+    AutoBroadcastSlotItem,
     BaristaItem,
     BroadcastAcceptedResponse,
     BroadcastEditRequest,
@@ -32,17 +33,21 @@ from app.schemas import (
     InviteCreateRequest,
     InviteCreateResponse,
     RenameStaffRequest,
+    RewardTierItem,
+    RewardTierUpdateRequest,
     ShiftSummaryResponse,
     ShiftTransactionItem,
     UsersExportResponse,
 )
 from app.security import require_roles
 from app.services.broadcast import (
+    DEFAULT_SLOTS,
     delete_broadcast_messages,
     edit_broadcast_messages,
+    ensure_default_slots,
     run_broadcast,
 )
-from app.services.loyalty import STAMPS_TARGET
+from app.services.loyalty import STAMPS_TARGET, determine_reward_tier, ensure_default_tiers
 from app.services.reports import PeriodType, build_period_report, build_report_xlsx
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -289,6 +294,7 @@ async def list_users(
                 role=u.role,
                 barista_name=u.barista_name,
                 stamps_count=u.stamps_count,
+                current_cycle_spent_uzs=u.current_cycle_spent_uzs,
                 free_coffees=u.free_coffees,
                 total_stamps=int(total_stamps or 0),
                 last_visit_at=last_visit_at,
@@ -608,6 +614,7 @@ async def get_shift_summary(
                 client_label=_display_name(client_u),
                 barista_id=barista_u.id,
                 barista_name=barista_u.barista_name or _display_name(barista_u),
+                amount_uzs=tx.amount_uzs,
                 created_at=tx.created_at,
             )
         )
@@ -654,20 +661,36 @@ async def adjust_client_stamps(
         if client.stamps_count < STAMPS_TARGET - 1:
             client.stamps_count += 1
         else:
+            tier = await determine_reward_tier(db, client.current_cycle_spent_uzs)
+            db.add(RewardCoupon(user_id=client.id, tier=tier.tier, is_used=False))
             client.stamps_count = 0
+            client.current_cycle_spent_uzs = 0
             client.free_coffees += 1
         tx_action = "adjust_plus"
     else:
         if client.stamps_count > 0:
             client.stamps_count -= 1
-        elif client.free_coffees > 0:
-            client.free_coffees -= 1
-            client.stamps_count = STAMPS_TARGET - 1
         else:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="У клиента уже 0 штампов и 0 бесплатных кофе",
-            )
+            last_coupon = (
+                await db.execute(
+                    select(RewardCoupon)
+                    .where(RewardCoupon.user_id == client.id, RewardCoupon.is_used.is_(False))
+                    .order_by(RewardCoupon.id.desc())
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if last_coupon is not None:
+                last_coupon.is_used = True
+                client.free_coffees = max(0, client.free_coffees - 1)
+                client.stamps_count = STAMPS_TARGET - 1
+            elif client.free_coffees > 0:
+                client.free_coffees -= 1
+                client.stamps_count = STAMPS_TARGET - 1
+            else:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="У клиента уже 0 штампов и 0 активных купонов",
+                )
         tx_action = "adjust_minus"
 
     db.add(
@@ -688,6 +711,47 @@ async def adjust_client_stamps(
     )
 
 
+@router.get("/tiers", response_model=list[RewardTierItem])
+async def get_tiers(
+    _admin: User = Depends(admin_only),
+    db: AsyncSession = Depends(get_db),
+) -> list[RewardTierItem]:
+    tiers = await ensure_default_tiers(db)
+    return [
+        RewardTierItem(
+            tier=t.tier,
+            min_spent_uzs=t.min_spent_uzs,
+            title=t.title,
+            drinks_description=t.drinks_description,
+        )
+        for t in tiers
+    ]
+
+
+@router.put("/tiers/{tier_id}", response_model=RewardTierItem)
+async def update_tier(
+    tier_id: int,
+    payload: RewardTierUpdateRequest,
+    _admin: User = Depends(admin_only),
+    db: AsyncSession = Depends(get_db),
+) -> RewardTierItem:
+    if tier_id not in (1, 2, 3):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Уровень должен быть 1, 2 или 3")
+    await ensure_default_tiers(db)
+    tier = (await db.execute(select(RewardTier).where(RewardTier.tier == tier_id))).scalar_one()
+    tier.min_spent_uzs = payload.min_spent_uzs
+    tier.title = payload.title.strip()
+    tier.drinks_description = payload.drinks_description.strip()
+    await db.commit()
+    await db.refresh(tier)
+    return RewardTierItem(
+        tier=tier.tier,
+        min_spent_uzs=tier.min_spent_uzs,
+        title=tier.title,
+        drinks_description=tier.drinks_description,
+    )
+
+
 @router.post(
     "/broadcast",
     response_model=BroadcastAcceptedResponse,
@@ -698,6 +762,7 @@ async def start_broadcast(
     image: UploadFile | None = File(default=None),
     admin: User = Depends(staff_manager),
     db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> BroadcastAcceptedResponse:
     clean_text = text.strip()
     image_bytes: bytes | None = None
@@ -757,6 +822,7 @@ async def start_broadcast(
             text=clean_text,
             image_bytes=image_bytes,
             image_filename=image_filename,
+            webapp_url=settings.webapp_url,
         )
     )
     _background_tasks.add(task)
@@ -794,33 +860,165 @@ async def list_broadcasts(
         await db.execute(select(func.count(Broadcast.id)).where(*conditions))
     ).scalar_one()
 
+    author_user = aliased(User)
     rows = (
         await db.execute(
-            select(Broadcast)
+            select(Broadcast, author_user)
+            .outerjoin(author_user, Broadcast.admin_id == author_user.id)
             .where(*conditions)
             .order_by(Broadcast.created_at.desc(), Broadcast.id.desc())
             .limit(limit)
             .offset(offset)
         )
-    ).scalars().all()
+    ).all()
+
+    items: list[BroadcastItem] = []
+    for b, author in rows:
+        if author is not None:
+            author_name = author.barista_name or _display_name(author)
+        else:
+            author_name = "Система"
+        items.append(
+            BroadcastItem(
+                id=b.id,
+                author_name=author_name,
+                source_slot=b.source_slot,
+                text=b.text,
+                has_image=b.has_image,
+                delivered_count=b.delivered_count,
+                blocked_count=b.blocked_count,
+                clicks_count=b.clicks_count,
+                status=b.status,
+                created_at=b.created_at,
+                updated_at=b.updated_at,
+            )
+        )
 
     return BroadcastsPageResponse(
         total=total,
         limit=limit,
         offset=offset,
-        items=[
-            BroadcastItem(
-                id=b.id,
-                text=b.text,
-                has_image=b.has_image,
-                delivered_count=b.delivered_count,
-                blocked_count=b.blocked_count,
-                status=b.status,
-                created_at=b.created_at,
-                updated_at=b.updated_at,
+        items=items,
+    )
+
+
+@router.get("/broadcasts/slots", response_model=list[AutoBroadcastSlotItem])
+async def get_broadcast_slots(
+    _actor: User = Depends(staff_manager),
+    db: AsyncSession = Depends(get_db),
+) -> list[AutoBroadcastSlotItem]:
+    await ensure_default_slots(db)
+    author_user = aliased(User)
+    rows = (
+        await db.execute(
+            select(AutoBroadcastSlot, author_user)
+            .outerjoin(author_user, AutoBroadcastSlot.updated_by == author_user.id)
+            .order_by(AutoBroadcastSlot.slot_time.asc())
+        )
+    ).all()
+    return [
+        AutoBroadcastSlotItem(
+            slot_time=s.slot_time,
+            text=s.text,
+            has_image=bool(s.image_file_id),
+            is_enabled=s.is_enabled,
+            updated_by_name=(author.barista_name or _display_name(author)) if author else None,
+            updated_at=s.updated_at,
+        )
+        for s, author in rows
+    ]
+
+
+@router.put("/broadcasts/slots/{slot_time}", response_model=AutoBroadcastSlotItem)
+async def update_broadcast_slot(
+    slot_time: str,
+    text: str = Form(default=""),
+    is_enabled: bool = Form(default=False),
+    clear_image: bool = Form(default=False),
+    image: UploadFile | None = File(default=None),
+    actor: User = Depends(staff_manager),
+    db: AsyncSession = Depends(get_db),
+) -> AutoBroadcastSlotItem:
+    if slot_time not in DEFAULT_SLOTS:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Доступны только слоты 08:00, 12:00 и 18:00",
+        )
+
+    await ensure_default_slots(db)
+    slot = (
+        await db.execute(
+            select(AutoBroadcastSlot).where(AutoBroadcastSlot.slot_time == slot_time)
+        )
+    ).scalar_one()
+
+    clean_text = text.strip()
+    new_file_id = None if clear_image else slot.image_file_id
+
+    if image is not None and image.filename:
+        if image.content_type and not image.content_type.startswith("image/"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Можно загрузить только изображение",
             )
-            for b in rows
-        ],
+        image_bytes = await image.read()
+        if len(image_bytes) > MAX_IMAGE_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail="Размер изображения не должен превышать 8 МБ",
+            )
+        if image_bytes:
+            bot = get_bot()
+            if bot is None:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Бот не настроен — невозможно сохранить фото для слота",
+                )
+            try:
+                preview_msg = await bot.send_photo(
+                    chat_id=actor.telegram_id,
+                    photo=BufferedInputFile(image_bytes, filename=image.filename),
+                    caption=f"Фото сохранено для авто-слота {slot_time}",
+                )
+                if preview_msg.photo:
+                    new_file_id = preview_msg.photo[-1].file_id
+            except Exception as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail="Не удалось загрузить фото в Telegram. Убедитесь, что бот не заблокирован.",
+                ) from exc
+
+    if new_file_id and len(clean_text) > 1024:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Подпись к фото не может быть длиннее 1024 символов",
+        )
+    if not new_file_id and len(clean_text) > 4096:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Текст не может быть длиннее 4096 символов",
+        )
+    if is_enabled and not clean_text and not new_file_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Чтобы включить слот, добавьте текст или фото",
+        )
+
+    slot.text = clean_text
+    slot.image_file_id = new_file_id
+    slot.is_enabled = is_enabled
+    slot.updated_by = actor.id
+    slot.updated_at = datetime.now(timezone.utc)
+    await db.commit()
+    await db.refresh(slot)
+
+    return AutoBroadcastSlotItem(
+        slot_time=slot.slot_time,
+        text=slot.text,
+        has_image=bool(slot.image_file_id),
+        is_enabled=slot.is_enabled,
+        updated_by_name=actor.barista_name or _display_name(actor),
+        updated_at=slot.updated_at,
     )
 
 
@@ -828,8 +1026,9 @@ async def list_broadcasts(
 async def update_broadcast(
     broadcast_id: int,
     payload: BroadcastEditRequest,
-    admin: User = Depends(staff_manager),
+    admin: User = Depends(admin_only),
     db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> BroadcastItem:
     res = await db.execute(select(Broadcast).where(Broadcast.id == broadcast_id))
     broadcast = res.scalar_one_or_none()
@@ -853,6 +1052,14 @@ async def update_broadcast(
     await db.commit()
     await db.refresh(broadcast)
 
+    author_name = "Система"
+    if broadcast.admin_id is not None:
+        author = (
+            await db.execute(select(User).where(User.id == broadcast.admin_id))
+        ).scalar_one_or_none()
+        if author is not None:
+            author_name = author.barista_name or _display_name(author)
+
     task = asyncio.create_task(
         edit_broadcast_messages(
             bot=get_bot(),
@@ -861,6 +1068,7 @@ async def update_broadcast(
             has_image=broadcast.has_image,
             new_text=clean_text,
             admin_telegram_id=admin.telegram_id,
+            webapp_url=settings.webapp_url,
         )
     )
     _background_tasks.add(task)
@@ -868,10 +1076,13 @@ async def update_broadcast(
 
     return BroadcastItem(
         id=broadcast.id,
+        author_name=author_name,
+        source_slot=broadcast.source_slot,
         text=broadcast.text,
         has_image=broadcast.has_image,
         delivered_count=broadcast.delivered_count,
         blocked_count=broadcast.blocked_count,
+        clicks_count=broadcast.clicks_count,
         status=broadcast.status,
         created_at=broadcast.created_at,
         updated_at=broadcast.updated_at,
@@ -885,7 +1096,7 @@ async def update_broadcast(
 )
 async def remove_broadcast(
     broadcast_id: int,
-    admin: User = Depends(staff_manager),
+    admin: User = Depends(admin_only),
     db: AsyncSession = Depends(get_db),
 ) -> BroadcastAcceptedResponse:
     res = await db.execute(select(Broadcast).where(Broadcast.id == broadcast_id))

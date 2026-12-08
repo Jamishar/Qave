@@ -771,6 +771,42 @@ body {
   gap: 8px;
 }
 
+.stamps-grid-7 {
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+.stamps-grid-7 .stamp-slot {
+  font-size: 16px;
+  border-radius: 10px;
+}
+
+.coupon-card {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .app-footer {
   margin-top: auto;
   padding-top: 8px;

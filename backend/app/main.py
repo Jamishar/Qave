@@ -15,6 +15,7 @@ from app.api.client import router as client_router
 from app.bot.bot import get_bot, get_dispatcher
 from app.config import get_settings
 from app.database import async_session_maker, engine
+from app.services.broadcast import auto_slots_scheduler_loop
 from app.services.reminders import reminder_scheduler_loop
 
 logging.basicConfig(
@@ -31,6 +32,7 @@ async def lifespan(_app: FastAPI):
     dp = get_dispatcher()
     polling_task: asyncio.Task | None = None
     reminder_task: asyncio.Task | None = None
+    slots_task: asyncio.Task | None = None
 
     if bot is not None:
         if settings.webhook_url:
@@ -50,13 +52,16 @@ async def lifespan(_app: FastAPI):
         reminder_task = asyncio.create_task(
             reminder_scheduler_loop(bot, async_session_maker, settings.tz)
         )
+        slots_task = asyncio.create_task(
+            auto_slots_scheduler_loop(bot, async_session_maker, settings.tz, settings.webapp_url)
+        )
     else:
         logger.warning("BOT_TOKEN is empty — Telegram bot disabled")
 
     try:
         yield
     finally:
-        for task in (reminder_task, polling_task):
+        for task in (slots_task, reminder_task, polling_task):
             if task is not None:
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):

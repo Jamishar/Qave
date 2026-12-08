@@ -5,10 +5,10 @@ from zoneinfo import ZoneInfo
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramForbiddenError, TelegramRetryAfter
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import exists, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.models import Transaction, User
+from app.models import RewardCoupon, Transaction, User
 
 logger = logging.getLogger(__name__)
 
@@ -21,8 +21,8 @@ SEND_DELAY_SECONDS = 0.045
 async def find_inactive_clients(
     db: AsyncSession,
     now_utc: datetime | None = None,
-) -> list[User]:
-    """Select clients eligible for the 'long time no see' reminder."""
+) -> list[tuple[User, bool]]:
+    """Select clients eligible for 'long time no see' reminder and whether they have an active coupon."""
     now = now_utc or datetime.now(timezone.utc)
     visit_cutoff = now - timedelta(days=INACTIVE_DAYS)
     cooldown_cutoff = now - timedelta(days=REMINDER_COOLDOWN_DAYS)
@@ -36,28 +36,35 @@ async def find_inactive_clients(
         .subquery()
     )
 
+    has_active_coupon = exists(
+        select(1).where(
+            RewardCoupon.user_id == User.id,
+            RewardCoupon.is_used.is_(False),
+        )
+    )
+
     stmt = (
-        select(User)
+        select(User, has_active_coupon.label("has_coupon"))
         .join(last_visit_subq, User.id == last_visit_subq.c.client_id)
         .where(
             User.role == "client",
             User.is_blocked.is_(False),
             last_visit_subq.c.last_visit <= visit_cutoff,
-            or_(User.stamps_count >= 2, User.free_coffees > 0),
+            or_(User.stamps_count >= 2, User.free_coffees > 0, has_active_coupon),
             or_(User.last_reminder_at.is_(None), User.last_reminder_at < cooldown_cutoff),
         )
     )
 
-    res = await db.execute(stmt)
-    return list(res.scalars().all())
+    rows = (await db.execute(stmt)).all()
+    return [(user, bool(has_coupon or user.free_coffees > 0)) for user, has_coupon in rows]
 
 
-def build_reminder_text(user: User) -> str:
-    if user.free_coffees > 0:
-        return "Привет! В Qave тебя ждёт бесплатный кофе — заглядывай, покажи QR бариста!"
+def build_reminder_text(user: User, has_coupon: bool) -> str:
+    if has_coupon:
+        return "Привет! В Qave тебя ждёт подарочный кофе — заглядывай, покажи QR бариста!"
     return (
-        f"Давно не виделись! У тебя уже {user.stamps_count} из 5 штампов — "
-        "осталось совсем чуть-чуть до бесплатного кофе."
+        f"Давно не виделись! У тебя уже {user.stamps_count} из 7 штампов — "
+        "осталось совсем чуть-чуть до подарочного кофе."
     )
 
 
@@ -79,8 +86,8 @@ async def send_inactive_reminders(
     sent_ids: list[int] = []
     blocked_ids: list[int] = []
 
-    for client in clients:
-        text = build_reminder_text(client)
+    for client, has_coupon in clients:
+        text = build_reminder_text(client, has_coupon)
         try:
             await bot.send_message(chat_id=client.telegram_id, text=text)
             sent_ids.append(client.id)

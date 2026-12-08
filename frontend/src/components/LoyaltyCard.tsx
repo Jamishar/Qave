@@ -5,6 +5,10 @@ import type { UserProfile } from "../types";
 
 const REFRESH_INTERVAL_SEC = 60;
 
+function formatUzs(amount: number): string {
+  return `${amount.toLocaleString("ru-RU")} сум`;
+}
+
 interface Props {
   profile: UserProfile;
   onRefreshProfile: () => Promise<void>;
@@ -59,29 +63,28 @@ export function LoyaltyCard({ profile, onRefreshProfile }: Props) {
     return () => document.removeEventListener("visibilitychange", onVisibilityChange);
   }, [fetchQr, onRefreshProfile]);
 
+  const target = profile.stamps_target || 7;
+  const sortedTiers = [...profile.tiers].sort((a, b) => a.min_spent_uzs - b.min_spent_uzs);
+  const currentTier =
+    sortedTiers.filter((t) => profile.current_cycle_spent_uzs >= t.min_spent_uzs).pop() ||
+    sortedTiers[0];
+  const nextTier = sortedTiers.find((t) => t.min_spent_uzs > profile.current_cycle_spent_uzs);
+
   return (
     <>
-      <section className="card loyalty-hero">
-        <div className="hero-head">
-          <div>
-            <div className="eyebrow">Карта гостя</div>
-            <h2 className="card-title">Ваши штампы</h2>
-          </div>
-          <div className="hero-counter">
-            {profile.stamps_count}
-            <small>/5</small>
-          </div>
+      <section className="card">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+          <h2 className="card-title">Ваши штампы</h2>
+          <span className="muted">
+            {profile.stamps_count} из {target}
+          </span>
         </div>
 
-        <div className="progress-track">
-          <div
-            className="progress-fill"
-            style={{ width: `${Math.min(profile.stamps_count, 5) * 20}%` }}
-          />
-        </div>
-
-        <div className="stamps-grid" aria-label={`Собрано ${profile.stamps_count} из 5 штампов`}>
-          {[0, 1, 2, 3, 4].map((index) => {
+        <div
+          className="stamps-grid stamps-grid-7"
+          aria-label={`Собрано ${profile.stamps_count} из ${target} штампов`}
+        >
+          {Array.from({ length: target }, (_, index) => {
             const filled = index < profile.stamps_count;
             return (
               <div key={index} className={`stamp-slot ${filled ? "filled" : ""}`}>
@@ -91,26 +94,55 @@ export function LoyaltyCard({ profile, onRefreshProfile }: Props) {
           })}
         </div>
 
-        <p className="muted">За каждые 5 купленных кофе — 6-й бесплатно.</p>
+        <p className="muted">
+          За каждые {target} купленных кофе — 8-й в подарок.
+          {currentTier && (
+            <>
+              {" "}
+              Накоплено за цикл: <b>{formatUzs(profile.current_cycle_spent_uzs)}</b> (уровень:{" "}
+              <b>{currentTier.title}</b>
+              {nextTier
+                ? `, до «${nextTier.title}» ещё ${formatUzs(nextTier.min_spent_uzs - profile.current_cycle_spent_uzs)}`
+                : ""}
+              ).
+            </>
+          )}
+        </p>
 
-        <div className={`free-banner ${profile.free_coffees > 0 ? "has-free" : ""}`}>
+        <div className={`free-banner ${profile.coupons.length > 0 ? "has-free" : ""}`}>
           <div>
-            <div className="free-title">Бесплатные кофе</div>
+            <div style={{ fontWeight: 700, fontSize: 15 }}>Подарочные купоны</div>
             <div className="muted">
-              {profile.free_coffees > 0
-                ? "Покажи QR бармену, чтобы забрать"
-                : "Накопи 5 штампов для подарка"}
+              {profile.coupons.length > 0
+                ? "Покажите QR бариста, чтобы забрать напиток"
+                : `Накопите ${target} штампов для подарка`}
             </div>
           </div>
-          <div className="free-count">{profile.free_coffees}</div>
+          <div className="free-count">{profile.coupons.length}</div>
         </div>
+
+        {profile.coupons.length > 0 && (
+          <div className="list">
+            {profile.coupons.map((coupon) => (
+              <div key={coupon.id} className="coupon-card">
+                <div style={{ fontWeight: 700, fontSize: 14 }}>
+                  🎁 Уровень {coupon.tier} · {coupon.title}
+                </div>
+                <div className="muted">{coupon.drinks_description}</div>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="card qr-box">
-        <div className="eyebrow">Ваш код</div>
-        <h2 className="card-title">Покажите QR бармену</h2>
+        <h2 className="card-title">Покажите QR бариста</h2>
 
-        {error && <div className="alert alert-error" style={{ width: "100%" }}>{error}</div>}
+        {error && (
+          <div className="alert alert-error" style={{ width: "100%" }}>
+            {error}
+          </div>
+        )}
 
         {token ? (
           <div className="qr-frame">

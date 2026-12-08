@@ -4,9 +4,10 @@ import type { AdminStats as AdminStatsData } from "../types";
 
 interface Props {
   onOpenDatabase: () => void;
+  onOpenTiers: () => void;
 }
 
-export function AdminStats({ onOpenDatabase }: Props) {
+export function AdminStats({ onOpenDatabase, onOpenTiers }: Props) {
   const [stats, setStats] = useState<AdminStatsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -57,7 +58,7 @@ export function AdminStats({ onOpenDatabase }: Props) {
             <span className="stat-value">{stats.today_stamps}</span>
           </div>
           <div className="stat-tile">
-            <span className="stat-label">Списано бесплатных кофе</span>
+            <span className="stat-label">Списано подарков сегодня</span>
             <span className="stat-value">{stats.today_redeems}</span>
           </div>
         </div>
@@ -66,7 +67,11 @@ export function AdminStats({ onOpenDatabase }: Props) {
       )}
 
       <button type="button" className="btn btn-primary" onClick={onOpenDatabase}>
-        База данных
+        База данных и отчёты
+      </button>
+
+      <button type="button" className="btn btn-secondary" onClick={onOpenTiers}>
+        Уровни подарков (3)
       </button>
     </section>
   );

@@ -64,8 +64,8 @@ async def test_find_inactive_clients_filters(db_session: AsyncSession):
     await db_session.commit()
 
     found = await find_inactive_clients(db_session, now_utc=now)
-    found_tg_ids = {u.telegram_id for u in found}
+    found_tg_ids = {u.telegram_id for u, _has_c in found}
     assert found_tg_ids == {10, 11}
 
-    assert "бесплатный кофе" in build_reminder_text(eligible_free)
-    assert "3 из 5" in build_reminder_text(eligible_stamps)
+    assert "подарочный кофе" in build_reminder_text(eligible_free, True)
+    assert "3 из 7" in build_reminder_text(eligible_stamps, False)

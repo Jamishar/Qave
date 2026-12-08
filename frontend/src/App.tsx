@@ -52,6 +52,11 @@ export function App() {
       // ignore outside Telegram
     }
     void loadProfile(true);
+    const params = new URLSearchParams(window.location.search);
+    const bRaw = params.get("b");
+    if (bRaw && /^\d+$/.test(bRaw)) {
+      void api.trackBroadcastClick(Number(bRaw)).catch(() => {});
+    }
   }, [loadProfile]);
 
   if (loading) {
@@ -127,7 +132,7 @@ export function App() {
       {view === "card" && (
         <LoyaltyCard profile={profile} onRefreshProfile={() => loadProfile(false)} />
       )}
-      {view === "scanner" && isBarista && <BaristaScanner />}
+      {view === "scanner" && isBarista && <BaristaScanner isShiftOpen={profile.is_shift_open} />}
       {view === "admin" && isAdminOrManager && (
         <AdminPanel role={profile.role === "admin" ? "admin" : "manager"} />
       )}

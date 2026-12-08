@@ -1,12 +1,26 @@
 from fastapi import APIRouter, Depends
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings, get_settings
 from app.database import get_db
-from app.models import User
-from app.schemas import QRTokenResponse, UserProfileResponse
+from app.models import Broadcast, BroadcastClick, User
+from app.schemas import (
+    BroadcastClickRequest,
+    CouponItem,
+    QRTokenResponse,
+    RewardTierItem,
+    UserProfileResponse,
+)
 from app.security import get_current_user
-from app.services.loyalty import issue_qr_token
+from app.services.loyalty import (
+    STAMPS_TARGET,
+    ensure_default_tiers,
+    get_active_coupons,
+    is_shift_open,
+    issue_qr_token,
+)
 
 router = APIRouter(prefix="/api", tags=["client"])
 
@@ -14,15 +28,41 @@ router = APIRouter(prefix="/api", tags=["client"])
 @router.get("/me", response_model=UserProfileResponse)
 async def get_me(
     user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> UserProfileResponse:
+    tiers = await ensure_default_tiers(db)
+    active_coupons = await get_active_coupons(db, user.id)
+
     return UserProfileResponse(
         id=user.id,
         telegram_id=user.telegram_id,
         role=user.role,  # type: ignore[arg-type]
         barista_name=user.barista_name,
         stamps_count=user.stamps_count,
-        free_coffees=user.free_coffees,
+        stamps_target=STAMPS_TARGET,
+        current_cycle_spent_uzs=user.current_cycle_spent_uzs,
+        free_coffees=len(active_coupons),
+        coupons=[
+            CouponItem(
+                id=c.id,
+                tier=t.tier,
+                title=t.title,
+                drinks_description=t.drinks_description,
+                created_at=c.created_at,
+            )
+            for c, t in active_coupons
+        ],
+        tiers=[
+            RewardTierItem(
+                tier=t.tier,
+                min_spent_uzs=t.min_spent_uzs,
+                title=t.title,
+                drinks_description=t.drinks_description,
+            )
+            for t in tiers
+        ],
+        is_shift_open=is_shift_open(settings.tz),
         coffee_shop_name=settings.coffee_shop_name,
     )
 
@@ -39,3 +79,39 @@ async def create_qr(
         expires_at=qr.expires_at,
         ttl_seconds=settings.qr_ttl_seconds,
     )
+
+
+@router.post("/broadcast-click")
+async def track_broadcast_click(
+    payload: BroadcastClickRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, bool]:
+    exists_b = (
+        await db.execute(select(Broadcast.id).where(Broadcast.id == payload.broadcast_id))
+    ).scalar_one_or_none()
+    if exists_b is None:
+        return {"ok": False}
+
+    already = (
+        await db.execute(
+            select(BroadcastClick.broadcast_id).where(
+                BroadcastClick.broadcast_id == payload.broadcast_id,
+                BroadcastClick.user_id == user.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if already is not None:
+        return {"ok": True}
+
+    try:
+        db.add(BroadcastClick(broadcast_id=payload.broadcast_id, user_id=user.id))
+        await db.execute(
+            update(Broadcast)
+            .where(Broadcast.id == payload.broadcast_id)
+            .values(clicks_count=Broadcast.clicks_count + 1)
+        )
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+    return {"ok": True}
