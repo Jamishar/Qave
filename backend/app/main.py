@@ -129,7 +129,10 @@ async def serve_spa(full_path: str):
             return FileResponse(candidate)
         index_file = _static_path / "index.html"
         if index_file.is_file():
-            return FileResponse(index_file)
+            return FileResponse(
+                index_file,
+                headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+            )
 
     raise HTTPException(
         status_code=status.HTTP_404_NOT_FOUND,
