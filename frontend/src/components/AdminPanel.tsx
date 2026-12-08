@@ -47,15 +47,13 @@ export function AdminPanel({ role }: Props) {
         >
           Персонал
         </button>
-        {isAdmin && (
-          <button
-            type="button"
-            className={`nav-tab ${tab === "broadcast" ? "active" : ""}`}
-            onClick={() => selectTab("broadcast")}
-          >
-            Рассылка
-          </button>
-        )}
+        <button
+          type="button"
+          className={`nav-tab ${tab === "broadcast" ? "active" : ""}`}
+          onClick={() => selectTab("broadcast")}
+        >
+          Рассылка
+        </button>
       </nav>
 
       {isAdmin &&
@@ -67,7 +65,7 @@ export function AdminPanel({ role }: Props) {
         ))}
       {tab === "shift" && <AdminShift />}
       {tab === "staff" && <AdminStaff currentRole={role} />}
-      {isAdmin && tab === "broadcast" && <AdminBroadcast />}
+      {tab === "broadcast" && <AdminBroadcast />}
     </>
   );
 }

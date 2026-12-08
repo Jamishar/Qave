@@ -69,8 +69,14 @@ export function AdminBroadcast() {
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0] || null;
-    if (file && file.size > 5 * 1024 * 1024) {
-      setError("Размер изображения не должен превышать 5 МБ");
+    if (file && !file.type.startsWith("image/")) {
+      setError("Можно выбрать только фотографию (JPG, PNG, WebP)");
+      setImage(null);
+      e.target.value = "";
+      return;
+    }
+    if (file && file.size > 8 * 1024 * 1024) {
+      setError("Размер изображения не должен превышать 8 МБ");
       setImage(null);
       e.target.value = "";
       return;
@@ -181,8 +187,12 @@ export function AdminBroadcast() {
           </label>
 
           <label className="field-label">
-            Картинка (опционально, до 5 МБ)
-            <input type="file" accept="image/*" onChange={handleFileChange} />
+            Фото (опционально, до 8 МБ)
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/*"
+              onChange={handleFileChange}
+            />
           </label>
 
           {previewUrl && (

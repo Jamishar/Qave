@@ -128,7 +128,7 @@ async def cmd_start(message: Message, command: CommandObject) -> None:
     elif invite_status == "activated" and assigned_role == "manager":
         text = (
             f"Добро пожаловать в команду <b>{settings.coffee_shop_name}</b>, {assigned_name}!\n\n"
-            "Тебе выданы права <b>менеджера</b>. Открой приложение — доступны смена, бармены и сканер."
+            "Тебе выданы права <b>менеджера</b>. Открой приложение — доступны смена, бармены, рассылки и сканер."
         )
     elif invite_status == "activated":
         text = (

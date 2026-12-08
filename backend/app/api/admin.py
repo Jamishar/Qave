@@ -49,7 +49,7 @@ router = APIRouter(prefix="/api/admin", tags=["admin"])
 admin_only = require_roles("admin")
 staff_manager = require_roles("manager", "admin")
 
-MAX_IMAGE_BYTES = 5 * 1024 * 1024  # 5 MB
+MAX_IMAGE_BYTES = 8 * 1024 * 1024  # 8 MB
 _cached_bot_username: str | None = None
 _background_tasks: set[asyncio.Task] = set()
 
@@ -696,7 +696,7 @@ async def adjust_client_stamps(
 async def start_broadcast(
     text: str = Form(default=""),
     image: UploadFile | None = File(default=None),
-    admin: User = Depends(admin_only),
+    admin: User = Depends(staff_manager),
     db: AsyncSession = Depends(get_db),
 ) -> BroadcastAcceptedResponse:
     clean_text = text.strip()
@@ -713,7 +713,7 @@ async def start_broadcast(
         if len(image_bytes) > MAX_IMAGE_BYTES:
             raise HTTPException(
                 status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                detail="Размер изображения не должен превышать 5 МБ",
+                detail="Размер изображения не должен превышать 8 МБ",
             )
         if len(image_bytes) == 0:
             image_bytes = None
@@ -771,7 +771,7 @@ async def list_broadcasts(
     offset: int = Query(default=0, ge=0),
     date_from: date | None = Query(default=None),
     date_to: date | None = Query(default=None),
-    _admin: User = Depends(admin_only),
+    _admin: User = Depends(staff_manager),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> BroadcastsPageResponse:
@@ -828,7 +828,7 @@ async def list_broadcasts(
 async def update_broadcast(
     broadcast_id: int,
     payload: BroadcastEditRequest,
-    admin: User = Depends(admin_only),
+    admin: User = Depends(staff_manager),
     db: AsyncSession = Depends(get_db),
 ) -> BroadcastItem:
     res = await db.execute(select(Broadcast).where(Broadcast.id == broadcast_id))
@@ -885,7 +885,7 @@ async def update_broadcast(
 )
 async def remove_broadcast(
     broadcast_id: int,
-    admin: User = Depends(admin_only),
+    admin: User = Depends(staff_manager),
     db: AsyncSession = Depends(get_db),
 ) -> BroadcastAcceptedResponse:
     res = await db.execute(select(Broadcast).where(Broadcast.id == broadcast_id))

@@ -194,7 +194,7 @@ export function AdminStaff({ currentRole }: Props) {
 
       <section className="card">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <h2 className="card-title">{isAdmin ? "Команда" : "Бедолаги"}</h2>
+          <h2 className="card-title">{isAdmin ? "Команда" : "Текущие сотрудники"}</h2>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
