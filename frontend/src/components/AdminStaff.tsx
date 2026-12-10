@@ -3,23 +3,31 @@ import { api } from "../api/client";
 import type { BaristaItem, InviteCreateResponse, StaffRole } from "../types";
 
 interface Props {
-  currentRole: "admin" | "manager";
+  currentRole: "admin" | "director" | "manager";
 }
 
 const ROLE_LABELS: Record<StaffRole, string> = {
   barista: "Бармен",
   manager: "Менеджер",
+  director: "Директор",
   admin: "Админ",
 };
 
 const ROLE_GENITIVE: Record<StaffRole, string> = {
   barista: "бармена",
   manager: "менеджера",
+  director: "директора",
   admin: "администратора",
 };
 
 export function AdminStaff({ currentRole }: Props) {
   const isAdmin = currentRole === "admin";
+  const isDirector = currentRole === "director";
+  const allowedInviteRoles: StaffRole[] = isAdmin
+    ? ["barista", "manager", "director", "admin"]
+    : isDirector
+      ? ["barista", "manager"]
+      : ["barista"];
   const [staff, setStaff] = useState<BaristaItem[]>([]);
   const [name, setName] = useState("");
   const [role, setRole] = useState<StaffRole>("barista");
@@ -63,7 +71,7 @@ export function AdminStaff({ currentRole }: Props) {
     e.preventDefault();
     const clean = name.trim();
     if (!clean) return;
-    const targetRole: StaffRole = isAdmin ? role : "barista";
+    const targetRole: StaffRole = allowedInviteRoles.includes(role) ? role : "barista";
     setSubmitting(true);
     setError(null);
     try {
@@ -115,37 +123,28 @@ export function AdminStaff({ currentRole }: Props) {
     }
   };
 
-  const activeRole: StaffRole = isAdmin ? role : "barista";
+  const activeRole: StaffRole = allowedInviteRoles.includes(role) ? role : "barista";
 
   return (
     <>
       <section className="card">
-        <h2 className="card-title">{isAdmin ? "Пригласить сотрудника" : "Пригласить бармена"}</h2>
+        <h2 className="card-title">
+          {allowedInviteRoles.length > 1 ? "Пригласить сотрудника" : "Пригласить бармена"}
+        </h2>
         {error && <div className="alert alert-error">{error}</div>}
 
-        {isAdmin && (
-          <div className="sub-tabs" role="radiogroup" aria-label="Роль сотрудника">
-            <button
-              type="button"
-              className={`sub-tab ${role === "barista" ? "active" : ""}`}
-              onClick={() => setRole("barista")}
-            >
-              Бармен
-            </button>
-            <button
-              type="button"
-              className={`sub-tab ${role === "manager" ? "active" : ""}`}
-              onClick={() => setRole("manager")}
-            >
-              Менеджер
-            </button>
-            <button
-              type="button"
-              className={`sub-tab ${role === "admin" ? "active" : ""}`}
-              onClick={() => setRole("admin")}
-            >
-              Админ
-            </button>
+        {allowedInviteRoles.length > 1 && (
+          <div className="chip-row" role="radiogroup" aria-label="Роль сотрудника">
+            {allowedInviteRoles.map((r) => (
+              <button
+                key={r}
+                type="button"
+                className={`chip ${activeRole === r ? "active" : ""}`}
+                onClick={() => setRole(r)}
+              >
+                {ROLE_LABELS[r]}
+              </button>
+            ))}
           </div>
         )}
 
@@ -159,9 +158,11 @@ export function AdminStaff({ currentRole }: Props) {
               placeholder={
                 activeRole === "admin"
                   ? "Например, Владелец Влад"
-                  : activeRole === "manager"
-                    ? "Например, Менеджер Алина"
-                    : "Например, Аня смена 1"
+                  : activeRole === "director"
+                    ? "Например, Директор Тимур"
+                    : activeRole === "manager"
+                      ? "Например, Менеджер Алина"
+                      : "Например, Аня смена 1"
               }
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -194,7 +195,7 @@ export function AdminStaff({ currentRole }: Props) {
 
       <section className="card">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <h2 className="card-title">{isAdmin ? "Команда" : "Текущие сотрудники"}</h2>
+          <h2 className="card-title">{isAdmin || isDirector ? "Команда" : "Текущие сотрудники"}</h2>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
@@ -245,7 +246,11 @@ export function AdminStaff({ currentRole }: Props) {
                     ) : (
                       <div style={{ fontWeight: 700, display: "flex", alignItems: "center", gap: 6 }}>
                         <span>{person.barista_name || "Без имени"}</span>
-                        <span className={`mini-badge ${person.role === "admin" ? "gold" : ""}`}>
+                        <span
+                          className={`mini-badge ${
+                            person.role === "admin" || person.role === "director" ? "gold" : ""
+                          }`}
+                        >
                           {ROLE_LABELS[person.role]}
                         </span>
                       </div>

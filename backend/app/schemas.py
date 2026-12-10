@@ -29,7 +29,7 @@ class CouponItem(BaseModel):
 class UserProfileResponse(BaseModel):
     id: int
     telegram_id: int
-    role: Literal["client", "barista", "manager", "admin"]
+    role: Literal["client", "barista", "manager", "director", "admin"]
     barista_name: str | None = None
     stamps_count: int
     stamps_target: int = 7
@@ -141,19 +141,19 @@ class UsersExportResponse(BaseModel):
 class BaristaItem(BaseModel):
     id: int
     telegram_id: int
-    role: Literal["barista", "manager", "admin"]
+    role: Literal["barista", "manager", "director", "admin"]
     barista_name: str | None
     is_protected: bool = False
 
 
 class InviteCreateRequest(BaseModel):
     barista_name: str = Field(..., min_length=1, max_length=64)
-    role: Literal["barista", "manager", "admin"] = "barista"
+    role: Literal["barista", "manager", "director", "admin"] = "barista"
 
 
 class InviteCreateResponse(BaseModel):
     token: str
-    role: Literal["barista", "manager", "admin"]
+    role: Literal["barista", "manager", "director", "admin"]
     barista_name: str
     invite_url: str
     expires_at: datetime

@@ -26,7 +26,7 @@ from app.services.loyalty import (
 from app.services.notifications import notify_coupon_redeemed, notify_stamp_added
 
 router = APIRouter(prefix="/api/barista", tags=["barista"])
-barista_or_admin = require_roles("barista", "manager", "admin")
+barista_or_admin = require_roles("barista", "manager", "director", "admin")
 
 
 @router.post("/scan", response_model=ScannedClientResponse)

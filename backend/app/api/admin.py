@@ -51,8 +51,8 @@ from app.services.loyalty import STAMPS_TARGET, determine_reward_tier, ensure_de
 from app.services.reports import PeriodType, build_period_report, build_report_xlsx
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
-admin_only = require_roles("admin")
-staff_manager = require_roles("manager", "admin")
+admin_only = require_roles("director", "admin")
+staff_manager = require_roles("manager", "director", "admin")
 
 MAX_IMAGE_BYTES = 8 * 1024 * 1024  # 8 MB
 _cached_bot_username: str | None = None
@@ -365,7 +365,13 @@ async def export_users_csv(
         cell.font = header_font
         cell.fill = header_fill
 
-    role_labels = {"admin": "Админ", "barista": "Бармен", "client": "Клиент"}
+    role_labels = {
+        "admin": "Админ",
+        "director": "Директор",
+        "manager": "Менеджер",
+        "barista": "Бармен",
+        "client": "Клиент",
+    }
     for u, total_stamps, last_visit_at in rows:
         last_visit_str = (
             last_visit_at.astimezone(settings.tz).strftime("%Y-%m-%d %H:%M")
@@ -427,12 +433,22 @@ async def list_baristas(
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> list[BaristaItem]:
-    visible_roles = ["barista", "manager", "admin"] if actor.role == "admin" else ["barista"]
+    if actor.role == "admin":
+        visible_roles = ["barista", "manager", "director", "admin"]
+    elif actor.role == "director":
+        visible_roles = ["barista", "manager"]
+    else:
+        visible_roles = ["barista"]
     res = await db.execute(
         select(User)
         .where(User.role.in_(visible_roles))
         .order_by(
-            case((User.role == "admin", 0), (User.role == "manager", 1), else_=2),
+            case(
+                (User.role == "admin", 0),
+                (User.role == "director", 1),
+                (User.role == "manager", 2),
+                else_=3,
+            ),
             User.id.asc(),
         )
     )
@@ -461,6 +477,11 @@ async def create_invite(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Менеджер может приглашать только барменов",
         )
+    if actor.role == "director" and payload.role not in ("barista", "manager"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Директор может приглашать только менеджеров и барменов",
+        )
 
     barista_name = payload.barista_name.strip()
     if not barista_name:
@@ -483,7 +504,12 @@ async def create_invite(
     await db.commit()
 
     bot_username = await _get_bot_username()
-    prefix = {"admin": "admin", "manager": "manager", "barista": "barista"}[payload.role]
+    prefix = {
+        "admin": "admin",
+        "director": "director",
+        "manager": "manager",
+        "barista": "barista",
+    }[payload.role]
     invite_url = f"https://t.me/{bot_username}?start={prefix}_{token}"
 
     return InviteCreateResponse(
@@ -511,12 +537,17 @@ async def rename_barista(
         )
     res = await db.execute(select(User).where(User.id == user_id))
     user = res.scalar_one_or_none()
-    if user is None or user.role not in ("barista", "manager", "admin"):
+    if user is None or user.role not in ("barista", "manager", "director", "admin"):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Сотрудник не найден")
     if actor.role == "manager" and user.role != "barista":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Менеджер может переименовывать только барменов",
+        )
+    if actor.role == "director" and user.role not in ("barista", "manager"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Директор может переименовывать только менеджеров и барменов",
         )
     user.barista_name = new_name
     await db.commit()
@@ -545,6 +576,11 @@ async def demote_barista(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Менеджер может разжаловать только бармена",
+        )
+    if actor.role == "director" and user.role not in ("barista", "manager"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Директор может разжаловать только менеджеров и барменов",
         )
     if user.id == actor.id:
         raise HTTPException(

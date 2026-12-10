@@ -18,13 +18,13 @@ function formatDateTime(iso: string): string {
 }
 
 interface Props {
-  currentRole: "admin" | "manager";
+  currentRole: "admin" | "director" | "manager";
 }
 
 type BroadcastSubTab = "manual" | "slots";
 
 export function AdminBroadcast({ currentRole }: Props) {
-  const isAdmin = currentRole === "admin";
+  const isAdmin = currentRole === "admin" || currentRole === "director";
   const [subTab, setSubTab] = useState<BroadcastSubTab>("manual");
 
   // Новая рассылка

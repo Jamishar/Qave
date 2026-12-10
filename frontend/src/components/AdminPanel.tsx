@@ -10,12 +10,12 @@ type AdminTab = "stats" | "shift" | "staff" | "broadcast";
 type StatsSubView = "summary" | "database" | "tiers";
 
 interface Props {
-  role: "admin" | "manager";
+  role: "admin" | "director" | "manager";
 }
 
 export function AdminPanel({ role }: Props) {
-  const isAdmin = role === "admin";
-  const [tab, setTab] = useState<AdminTab>(isAdmin ? "stats" : "shift");
+  const hasFullAdmin = role === "admin" || role === "director";
+  const [tab, setTab] = useState<AdminTab>(hasFullAdmin ? "stats" : "shift");
   const [statsView, setStatsView] = useState<StatsSubView>("summary");
 
   const selectTab = (next: AdminTab) => {
@@ -26,7 +26,7 @@ export function AdminPanel({ role }: Props) {
   return (
     <>
       <nav className="nav-tabs" aria-label="Разделы управления">
-        {isAdmin && (
+        {hasFullAdmin && (
           <button
             type="button"
             className={`nav-tab ${tab === "stats" ? "active" : ""}`}
@@ -58,7 +58,7 @@ export function AdminPanel({ role }: Props) {
         </button>
       </nav>
 
-      {isAdmin &&
+      {hasFullAdmin &&
         tab === "stats" &&
         (statsView === "database" ? (
           <AdminDatabase onBack={() => setStatsView("summary")} />

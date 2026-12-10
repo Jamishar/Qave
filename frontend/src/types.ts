@@ -1,5 +1,5 @@
-export type UserRole = "client" | "barista" | "manager" | "admin";
-export type StaffRole = "barista" | "manager" | "admin";
+export type UserRole = "client" | "barista" | "manager" | "director" | "admin";
+export type StaffRole = "barista" | "manager" | "director" | "admin";
 export type ReportPeriod = "day" | "month" | "quarter" | "year" | "all";
 export type ClientFilter = "all" | "free" | "inactive" | "blocked";
 export type ShiftAction = "stamp" | "redeem" | "adjust_plus" | "adjust_minus";

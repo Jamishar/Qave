@@ -87,6 +87,8 @@ async def cmd_start(message: Message, command: CommandObject) -> None:
             invite_token_str = payload.removeprefix("barista_").strip()
         elif payload.startswith("manager_"):
             invite_token_str = payload.removeprefix("manager_").strip()
+        elif payload.startswith("director_"):
+            invite_token_str = payload.removeprefix("director_").strip()
         elif payload.startswith("admin_"):
             invite_token_str = payload.removeprefix("admin_").strip()
 
@@ -104,12 +106,16 @@ async def cmd_start(message: Message, command: CommandObject) -> None:
                 if invite.role == "admin":
                     user.role = "admin"
                     assigned_role = "admin"
-                elif invite.role == "manager":
+                elif invite.role == "director":
                     if user.role != "admin":
+                        user.role = "director"
+                    assigned_role = "director"
+                elif invite.role == "manager":
+                    if user.role not in ("admin", "director"):
                         user.role = "manager"
                     assigned_role = "manager"
                 else:
-                    if user.role != "admin":
+                    if user.role not in ("admin", "director"):
                         user.role = "barista"
                     assigned_role = "barista"
                 user.barista_name = invite.barista_name
@@ -124,6 +130,11 @@ async def cmd_start(message: Message, command: CommandObject) -> None:
         text = (
             f"Добро пожаловать в команду <b>{settings.coffee_shop_name}</b>, {assigned_name}!\n\n"
             "Тебе выданы права <b>администратора</b>. Открой приложение — доступны отчёты, база, персонал и рассылки."
+        )
+    elif invite_status == "activated" and assigned_role == "director":
+        text = (
+            f"Добро пожаловать в команду <b>{settings.coffee_shop_name}</b>, {assigned_name}!\n\n"
+            "Тебе выданы права <b>директора</b>. Открой приложение — доступны отчёты, база, рассылки, менеджеры, бармены и сканер."
         )
     elif invite_status == "activated" and assigned_role == "manager":
         text = (

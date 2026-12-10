@@ -476,7 +476,18 @@ export function AdminDatabase({ onBack }: Props) {
 
                     {expanded && (
                       <div className="client-details">
-                        <div>Роль: {u.role === "admin" ? "Админ" : u.role === "barista" ? "Бармен" : "Клиент"}</div>
+                        <div>
+                          Роль:{" "}
+                          {u.role === "admin"
+                            ? "Админ"
+                            : u.role === "director"
+                              ? "Директор"
+                              : u.role === "manager"
+                                ? "Менеджер"
+                                : u.role === "barista"
+                                  ? "Бармен"
+                                  : "Клиент"}
+                        </div>
                         {u.created_at && (
                           <div>
                             Регистрация: {new Date(u.created_at).toLocaleDateString("ru-RU")}

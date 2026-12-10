@@ -12,6 +12,7 @@ const ROLE_LABELS: Record<UserProfile["role"], string> = {
   client: "Клиент",
   barista: "Бармен",
   manager: "Менеджер",
+  director: "Директор",
   admin: "Админ",
 };
 
@@ -27,7 +28,7 @@ export function App() {
       setProfile(me);
       setError(null);
       if (setDefaultView) {
-        if (me.role === "admin" || me.role === "manager") setView("admin");
+        if (me.role === "admin" || me.role === "director" || me.role === "manager") setView("admin");
         else if (me.role === "barista") setView("scanner");
         else setView("card");
       }
@@ -82,8 +83,12 @@ export function App() {
   }
 
   const isBarista =
-    profile.role === "barista" || profile.role === "manager" || profile.role === "admin";
-  const isAdminOrManager = profile.role === "admin" || profile.role === "manager";
+    profile.role === "barista" ||
+    profile.role === "manager" ||
+    profile.role === "director" ||
+    profile.role === "admin";
+  const isAdminOrManager =
+    profile.role === "admin" || profile.role === "director" || profile.role === "manager";
 
   return (
     <main className="app-shell">
@@ -93,7 +98,10 @@ export function App() {
           <span className="brand-tagline">от зерна до идеального эспрессо</span>
         </div>
         <span className="role-badge">
-          {(profile.role === "barista" || profile.role === "manager") && profile.barista_name
+          {(profile.role === "barista" ||
+            profile.role === "manager" ||
+            profile.role === "director") &&
+          profile.barista_name
             ? profile.barista_name
             : ROLE_LABELS[profile.role]}
         </span>
@@ -134,7 +142,15 @@ export function App() {
       )}
       {view === "scanner" && isBarista && <BaristaScanner isShiftOpen={profile.is_shift_open} />}
       {view === "admin" && isAdminOrManager && (
-        <AdminPanel role={profile.role === "admin" ? "admin" : "manager"} />
+        <AdminPanel
+          role={
+            profile.role === "admin"
+              ? "admin"
+              : profile.role === "director"
+                ? "director"
+                : "manager"
+          }
+        />
       )}
 
       <footer className="app-footer">Свежеобжаренный кофе · каждый день</footer>
