@@ -1,18 +1,17 @@
 # Render.com Blueprint
-# Для полевого теста: plan: free
-# Для боевого запуска: переключи web service на plan: starter ($7/мес) и БД на plan: basic-256mb ($6/мес)
+# Продакшн: web service 0.5c-512mb ($7/мес) и БД 0.1c-256mb ($6/мес)
 
 databases:
   - name: coffee-loyalty-db
     databaseName: coffee_loyalty
     user: coffee
-    plan: free
+    plan: 0.1c-256mb
 
 services:
   - type: web
     name: coffee-loyalty-app
     runtime: docker
-    plan: free
+    plan: 0.5c-512mb
     healthCheckPath: /health
     envVars:
       - key: DATABASE_URL
