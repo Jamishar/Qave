@@ -84,6 +84,7 @@ export function App() {
           <img className="splash-logo-img" src={brandLogoSrc} alt="Qave" />
           <div className="splash-logo">Qave</div>
         </div>
+        <div className="splash-tagline">от зёрен до идеального эспрессо</div>
         <p className="muted">Загружаем карту лояльности...</p>
       </main>
     );
@@ -120,8 +121,11 @@ export function App() {
           <header className="app-header">
             <NewYearSnowCap />
             <div className="brand">
-              <img className="brand-logo" src={brandLogoSrc} alt={profile.coffee_shop_name} />
-              <h1 className="app-title">{profile.coffee_shop_name}</h1>
+              <div className="brand-main">
+                <img className="brand-logo" src={brandLogoSrc} alt={profile.coffee_shop_name} />
+                <h1 className="app-title">{profile.coffee_shop_name}</h1>
+              </div>
+              <span className="brand-tagline">от зёрен до идеального эспрессо</span>
             </div>
             <span className="role-badge">
               {(profile.role === "barista" ||
