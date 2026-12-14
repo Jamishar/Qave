@@ -14,7 +14,7 @@
 .header-wrap {
   position: sticky;
   top: 8px;
-  z-index: 20;
+  z-index: 25;
 }
 
 .header-wrap .app-header {
@@ -71,7 +71,6 @@
    ====================================================================== */
 body.theme-ny .app-shell {
   position: relative;
-  z-index: 2;
 }
 
 body.theme-ny .app-header {
@@ -374,6 +373,7 @@ body.theme-ny .qr-box {
 
 body.theme-ny .qr-frame {
   position: relative;
+  z-index: 20;
   border-color: rgba(201, 155, 67, 0.45);
   box-shadow:
     0 12px 30px rgba(27, 30, 23, 0.08),
@@ -399,20 +399,20 @@ body.theme-ny .qr-frame::after {
   right: 7px;
 }
 
-/* ---------- Снегопад на фоне ---------- */
+/* ---------- Снегопад поверх карточек, но под QR-кодом (z-index: 20) ---------- */
 .ny-snow {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 1;
+  z-index: 15;
   overflow: hidden;
 }
 
 .ny-flake {
   position: absolute;
   top: -24px;
-  color: #ffffff;
-  text-shadow: 0 1px 4px rgba(101, 114, 46, 0.38);
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 1px 4px rgba(27, 30, 23, 0.35);
   animation: ny-fall linear infinite;
   user-select: none;
   line-height: 1;

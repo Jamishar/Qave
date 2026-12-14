@@ -4,13 +4,13 @@ export const NEW_YEAR_THEME =
   (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_NEW_YEAR_THEME !== "false";
 
 const SNOW_GLYPHS = ["❄", "❅", "❆", "✦"] as const;
-const SNOW_FLAKES = Array.from({ length: 22 }, (_, i) => ({
+const SNOW_FLAKES = Array.from({ length: 28 }, (_, i) => ({
   id: i,
   glyph: SNOW_GLYPHS[i % SNOW_GLYPHS.length],
-  size: 9 + (i % 4) * 3.5,
-  left: ((i * 29) % 94) + 2,
-  duration: 9 + (i % 6) * 2.1,
-  delay: -(i * 1.4),
+  size: 10 + (i % 4) * 3.5,
+  left: ((i * 23) % 94) + 2,
+  duration: 8.5 + (i % 6) * 2,
+  delay: -(i * 1.15),
   blur: i % 3 === 0,
 }));
 
