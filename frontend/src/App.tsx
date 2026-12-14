@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import WebApp from "@twa-dev/sdk";
+import logoDefault from "./assets/qave-logo.png";
+import logoSanta from "./assets/qave-logo-santa.png";
 import { api } from "./api/client";
 import { AdminPanel } from "./components/AdminPanel";
 import { BaristaScanner } from "./components/BaristaScanner";
@@ -73,14 +75,14 @@ export function App() {
     }
   }, [loadProfile]);
 
+  const brandLogoSrc = NEW_YEAR_THEME ? logoSanta : logoDefault;
+
   if (loading) {
     return (
       <main className="app-shell center-screen">
-        <div className="splash-logo">Qave</div>
-        <div className="splash-tagline">
-          {NEW_YEAR_THEME
-            ? "с наступающим · от зерна до эспрессо"
-            : "от зерна до идеального эспрессо"}
+        <div className="splash-brand">
+          <img className="splash-logo-img" src={brandLogoSrc} alt="Qave" />
+          <div className="splash-logo">Qave</div>
         </div>
         <p className="muted">Загружаем карту лояльности...</p>
       </main>
@@ -90,7 +92,10 @@ export function App() {
   if (!profile) {
     return (
       <main className="app-shell center-screen">
-        <div className="splash-logo">Qave</div>
+        <div className="splash-brand">
+          <img className="splash-logo-img" src={brandLogoSrc} alt="Qave" />
+          <div className="splash-logo">Qave</div>
+        </div>
         <div className="alert alert-error">{error || "Не удалось авторизоваться"}</div>
         <button type="button" className="btn btn-primary" onClick={() => void loadProfile(true)}>
           Повторить
@@ -115,12 +120,8 @@ export function App() {
           <header className="app-header">
             <NewYearSnowCap />
             <div className="brand">
+              <img className="brand-logo" src={brandLogoSrc} alt={profile.coffee_shop_name} />
               <h1 className="app-title">{profile.coffee_shop_name}</h1>
-              <span className="brand-tagline">
-                {NEW_YEAR_THEME
-                  ? "с наступающим · от зерна до эспрессо"
-                  : "от зерна до идеального эспрессо"}
-              </span>
             </div>
             <span className="role-badge">
               {(profile.role === "barista" ||

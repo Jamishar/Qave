@@ -67,11 +67,11 @@ body {
   position: sticky;
   top: 8px;
   z-index: 10;
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 14px 12px 18px;
+  gap: 8px;
+  padding: 12px 14px;
   background: rgba(20, 23, 17, 0.9);
   border: 1px solid rgba(202, 211, 157, 0.23);
   border-radius: 18px;
@@ -82,21 +82,46 @@ body {
 }
 
 .brand {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  grid-column: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
   min-width: 0;
+}
+
+.brand-logo {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  flex-shrink: 0;
+  display: block;
 }
 
 .app-title {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 400;
-  font-size: 22px;
+  font-size: 25px;
+  line-height: 1;
   letter-spacing: 0.04em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.splash-brand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.splash-logo-img {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  display: block;
 }
 
 .brand-tagline {
@@ -106,7 +131,13 @@ body {
 }
 
 .role-badge {
+  grid-column: 3;
+  justify-self: end;
   flex-shrink: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 12px;
   font-weight: 500;
   padding: 6px 12px;
