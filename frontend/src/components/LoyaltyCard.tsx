@@ -70,11 +70,17 @@ export function LoyaltyCard({ profile, onRefreshProfile }: Props) {
   }, [fetchQr, onRefreshProfile]);
 
   const target = profile.stamps_target || 6;
+  const spent = profile.current_cycle_spent_uzs;
   const sortedTiers = [...profile.tiers].sort((a, b) => a.min_spent_uzs - b.min_spent_uzs);
-  const currentTier =
-    sortedTiers.filter((t) => profile.current_cycle_spent_uzs >= t.min_spent_uzs).pop() ||
-    sortedTiers[0];
-  const nextTier = sortedTiers.find((t) => t.min_spent_uzs > profile.current_cycle_spent_uzs);
+  const reachedTier = sortedTiers.filter((t) => spent >= t.min_spent_uzs).pop() || null;
+  const nextTier = sortedTiers.find((t) => t.min_spent_uzs > spent) || null;
+
+  let tierProgressPct = 100;
+  if (nextTier) {
+    const floor = reachedTier ? reachedTier.min_spent_uzs : 0;
+    const span = Math.max(1, nextTier.min_spent_uzs - floor);
+    tierProgressPct = Math.min(100, Math.max(0, ((spent - floor) / span) * 100));
+  }
 
   const progressPct = Math.min(100, Math.round((Math.min(profile.stamps_count, target) / target) * 100));
 
@@ -120,18 +126,43 @@ export function LoyaltyCard({ profile, onRefreshProfile }: Props) {
 
         <p className="muted">
           За каждые {target} купленных кофе — {target + 1}-й в подарок.
-          {currentTier && (
-            <>
-              {" "}
-              Накоплено за квартал: <b>{formatUzs(profile.current_cycle_spent_uzs)}</b> (уровень:{" "}
-              <b>{currentTier.title}</b>
-              {nextTier
-                ? `, до «${nextTier.title}» ещё ${formatUzs(nextTier.min_spent_uzs - profile.current_cycle_spent_uzs)}`
-                : ""}
-              ).
-            </>
-          )}
         </p>
+
+        {sortedTiers.length > 0 && (
+          <div className="tier-progress">
+            <div className="tier-progress-head">
+              {reachedTier ? (
+                <>
+                  <span>
+                    Уровень: <b>{reachedTier.title}{!nextTier ? " ★" : ""}</b>
+                  </span>
+                  <span className="tier-progress-spent">{formatUzs(spent)}</span>
+                </>
+              ) : (
+                <>
+                  <span>
+                    За квартал: <b>{formatUzs(spent)}</b>
+                  </span>
+                  {nextTier && (
+                    <span className="tier-progress-goal">
+                      Цель: <b>{nextTier.title}</b>
+                    </span>
+                  )}
+                </>
+              )}
+            </div>
+
+            <div className="tier-progress-track" aria-hidden="true">
+              <div className="tier-progress-fill" style={{ width: `${tierProgressPct}%` }} />
+            </div>
+
+            <div className="muted" style={{ fontSize: 12 }}>
+              {nextTier
+                ? `До уровня «${nextTier.title}» ещё ${formatUzs(nextTier.min_spent_uzs - spent)}`
+                : "Максимальный уровень в этом квартале"}
+            </div>
+          </div>
+        )}
 
         <div className={`free-banner ${profile.coupons.length > 0 ? "has-free" : ""}`}>
           <div className="free-left">

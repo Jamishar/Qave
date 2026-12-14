@@ -811,6 +811,46 @@ body {
   cursor: pointer;
 }
 
+.tier-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.tier-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.tier-progress-spent,
+.tier-progress-goal {
+  font-size: 13px;
+  color: var(--hint);
+  white-space: nowrap;
+}
+
+.tier-progress-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.tier-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.25s ease;
+}
+
 .app-footer {
   margin-top: auto;
   padding-top: 8px;
