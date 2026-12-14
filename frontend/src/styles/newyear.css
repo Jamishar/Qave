@@ -1,0 +1,435 @@
+/* ======================================================================
+   Съёмный новогодний слой (.theme-ny) поверх базового дизайна Qave.
+   Отключается через NEW_YEAR_THEME (VITE_NEW_YEAR_THEME=false).
+   ====================================================================== */
+
+:root {
+  --ny-gold: #f0cc78;
+  --ny-gold-deep: #c99b43;
+  --ny-berry: #9e2a2b;
+  --ny-berry-light: #c94648;
+}
+
+/* ---------- Обёртка шапки (для гирлянды снизу) ---------- */
+.header-wrap {
+  position: sticky;
+  top: 8px;
+  z-index: 20;
+}
+
+.header-wrap .app-header {
+  position: relative;
+  top: auto;
+  z-index: 2;
+  overflow: visible;
+}
+
+/* Купоны внутри тёмной hero-карты (работает и без новогодней темы) */
+.loyalty-hero .coupon-card {
+  position: relative;
+  z-index: 3;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(202, 211, 157, 0.25);
+  color: var(--cream);
+}
+
+.loyalty-hero .coupon-card .muted {
+  color: rgba(245, 243, 236, 0.7);
+}
+
+.loyalty-hero .hero-head,
+.loyalty-hero .progress-track,
+.loyalty-hero .stamps-grid,
+.loyalty-hero .muted,
+.loyalty-hero .free-banner,
+.loyalty-hero .list {
+  position: relative;
+  z-index: 3;
+}
+
+.free-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.free-gift-icon {
+  display: none;
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  align-items: center;
+  justify-content: center;
+  background: rgba(240, 204, 120, 0.14);
+  border: 1px solid rgba(240, 204, 120, 0.42);
+  color: var(--ny-gold);
+}
+
+/* ======================================================================
+   АКТИВНЫЙ НОВОГОДНИЙ СЛОЙ (body.theme-ny)
+   ====================================================================== */
+body.theme-ny .app-shell {
+  position: relative;
+  z-index: 2;
+}
+
+body.theme-ny .app-header {
+  border-color: rgba(240, 204, 120, 0.35);
+  box-shadow: 0 12px 30px rgba(20, 23, 17, 0.24);
+}
+
+/* Лёгкий снежный кант сверху шапки */
+.ny-snow-cap {
+  position: absolute;
+  top: -5px;
+  left: 14px;
+  right: 14px;
+  height: 11px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* Пушистая хвойная гирлянда под шапкой */
+.ny-garland {
+  position: relative;
+  z-index: 1;
+  width: calc(100% - 14px);
+  height: 42px;
+  margin: -8px auto -22px;
+  pointer-events: none;
+  overflow: visible;
+  display: block;
+}
+
+.ny-bulb {
+  animation: ny-twinkle 2.8s ease-in-out infinite;
+}
+
+.ny-bulb:nth-of-type(2n) {
+  animation-delay: -1s;
+  animation-duration: 3.4s;
+}
+
+.ny-bulb:nth-of-type(3n) {
+  animation-delay: -1.9s;
+  animation-duration: 2.5s;
+}
+
+@keyframes ny-twinkle {
+  0%, 100% {
+    opacity: 0.62;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* ---------- Тёмная hero-карта: боке + ветка хвои ---------- */
+body.theme-ny .loyalty-hero {
+  border-color: rgba(240, 204, 120, 0.34);
+  background:
+    radial-gradient(90% 80% at 92% 8%, rgba(240, 204, 120, 0.28) 0%, rgba(240, 204, 120, 0) 52%),
+    radial-gradient(85% 75% at 8% 100%, rgba(158, 42, 43, 0.24) 0%, rgba(158, 42, 43, 0) 55%),
+    radial-gradient(120% 90% at 100% 0%, rgba(145, 157, 73, 0.35) 0%, rgba(145, 157, 73, 0) 60%),
+    linear-gradient(160deg, #212c1a 0%, #131710 100%);
+  box-shadow:
+    0 18px 42px rgba(20, 23, 17, 0.3),
+    inset 0 1px 0 rgba(240, 204, 120, 0.24);
+}
+
+.ny-bokeh {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.ny-bokeh span {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(240, 204, 120, 0.55) 0%, rgba(240, 204, 120, 0) 70%);
+  animation: ny-bokeh-float 6s ease-in-out infinite;
+}
+
+.ny-bokeh span:nth-child(1) {
+  width: 90px;
+  height: 90px;
+  top: -18px;
+  left: 28%;
+  opacity: 0.35;
+}
+
+.ny-bokeh span:nth-child(2) {
+  width: 64px;
+  height: 64px;
+  top: 38%;
+  right: 8%;
+  opacity: 0.3;
+  animation-delay: -2s;
+}
+
+.ny-bokeh span:nth-child(3) {
+  width: 110px;
+  height: 110px;
+  bottom: -25px;
+  left: 10%;
+  opacity: 0.25;
+  animation-delay: -3.5s;
+}
+
+.ny-bokeh span:nth-child(4) {
+  width: 42px;
+  height: 42px;
+  top: 18%;
+  left: 6%;
+  opacity: 0.3;
+  animation-delay: -1.2s;
+}
+
+@keyframes ny-bokeh-float {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.22;
+  }
+  50% {
+    transform: scale(1.16);
+    opacity: 0.42;
+  }
+}
+
+.ny-branch-hero {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  width: 168px;
+  height: 116px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+body.theme-ny .loyalty-hero .eyebrow {
+  color: var(--ny-gold);
+}
+
+body.theme-ny .progress-fill {
+  background: linear-gradient(90deg, var(--olive), var(--ny-gold));
+  box-shadow: 0 0 10px rgba(240, 204, 120, 0.55);
+}
+
+/* ---------- 6 штампов в виде ёлочных шаров ---------- */
+body.theme-ny .stamps-grid {
+  padding-top: 8px;
+}
+
+body.theme-ny .stamps-grid .stamp-slot,
+body.theme-ny .stamps-grid-6 .stamp-slot {
+  position: relative;
+  margin-top: 6px;
+  border-radius: 50%;
+  border: 1.5px dashed rgba(240, 204, 120, 0.38);
+  background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.01));
+}
+
+body.theme-ny .stamp-slot::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 11px;
+  height: 5px;
+  border-radius: 3px 3px 1px 1px;
+  background: rgba(240, 204, 120, 0.35);
+  border: 1px solid rgba(240, 204, 120, 0.5);
+}
+
+body.theme-ny .stamp-slot::after {
+  content: "";
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(240, 204, 120, 0.45);
+}
+
+body.theme-ny .stamp-slot.filled {
+  border: 1px solid rgba(255, 232, 176, 0.72);
+  transform: scale(1.05);
+}
+
+body.theme-ny .stamp-slot.filled::before {
+  background: linear-gradient(180deg, #f6dc95, #b68934);
+  border-color: #fae6b1;
+}
+
+body.theme-ny .stamp-slot.filled::after {
+  border-color: var(--ny-gold);
+}
+
+/* 1 и 4 шар — хвойно-оливковый */
+body.theme-ny .stamp-slot.filled[data-i="1"],
+body.theme-ny .stamp-slot.filled[data-i="4"] {
+  background:
+    radial-gradient(circle at 28% 24%, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0) 28%),
+    radial-gradient(circle at 35% 32%, #b5c36c 0%, #65722e 65%, #3d471a 100%);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35), 0 0 14px rgba(145, 157, 73, 0.45);
+}
+
+/* 2 и 5 шар — глубокий клюквенный */
+body.theme-ny .stamp-slot.filled[data-i="2"],
+body.theme-ny .stamp-slot.filled[data-i="5"] {
+  background:
+    radial-gradient(circle at 28% 24%, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0) 28%),
+    radial-gradient(circle at 35% 32%, #d14d4f 0%, #9e2a2b 62%, #5e1516 100%);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.38), 0 0 14px rgba(190, 58, 60, 0.45);
+}
+
+/* 3 и 6 шар — тёплое золото */
+body.theme-ny .stamp-slot.filled[data-i="3"],
+body.theme-ny .stamp-slot.filled[data-i="6"] {
+  background:
+    radial-gradient(circle at 28% 24%, rgba(255, 255, 255, 0.65) 0%, rgba(255, 255, 255, 0) 30%),
+    radial-gradient(circle at 35% 32%, #f8df9b 0%, #c99b43 65%, #7c591c 100%);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.38), 0 0 18px rgba(240, 204, 120, 0.65);
+}
+
+/* ---------- Подарочная плашка и купоны ---------- */
+body.theme-ny .free-gift-icon {
+  display: flex;
+}
+
+body.theme-ny .free-banner {
+  position: relative;
+  overflow: hidden;
+}
+
+body.theme-ny .free-banner.has-free {
+  border-color: rgba(240, 204, 120, 0.62);
+  background: linear-gradient(135deg, rgba(158, 42, 43, 0.32), rgba(145, 157, 73, 0.22));
+}
+
+body.theme-ny .free-banner.has-free::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: linear-gradient(180deg, var(--ny-gold), var(--ny-berry-light));
+}
+
+body.theme-ny .free-banner.has-free .free-gift-icon {
+  background: linear-gradient(135deg, rgba(158, 42, 43, 0.65), rgba(190, 58, 60, 0.4));
+  border-color: rgba(240, 204, 120, 0.72);
+  box-shadow: 0 0 16px rgba(240, 204, 120, 0.28);
+}
+
+body.theme-ny .free-banner.has-free .free-count {
+  color: var(--ny-gold);
+}
+
+body.theme-ny .loyalty-hero .coupon-card {
+  border-color: rgba(240, 204, 120, 0.38);
+  background: rgba(240, 204, 120, 0.08);
+}
+
+/* ---------- QR-блок как праздничная открытка ---------- */
+body.theme-ny .qr-box {
+  position: relative;
+  overflow: hidden;
+  border-color: rgba(201, 155, 67, 0.38);
+}
+
+.ny-qr-corner-tl,
+.ny-qr-corner-br {
+  position: absolute;
+  width: 96px;
+  height: 74px;
+  pointer-events: none;
+}
+
+.ny-qr-corner-tl {
+  top: -2px;
+  left: -2px;
+}
+
+.ny-qr-corner-br {
+  bottom: -2px;
+  right: -2px;
+  transform: rotate(180deg);
+}
+
+body.theme-ny .qr-frame {
+  position: relative;
+  border-color: rgba(201, 155, 67, 0.45);
+  box-shadow:
+    0 12px 30px rgba(27, 30, 23, 0.08),
+    0 0 0 4px rgba(240, 204, 120, 0.14);
+}
+
+body.theme-ny .qr-frame::before,
+body.theme-ny .qr-frame::after {
+  content: "✦";
+  position: absolute;
+  font-size: 13px;
+  color: var(--ny-gold-deep);
+  line-height: 1;
+}
+
+body.theme-ny .qr-frame::before {
+  top: 6px;
+  left: 7px;
+}
+
+body.theme-ny .qr-frame::after {
+  bottom: 6px;
+  right: 7px;
+}
+
+/* ---------- Снегопад на фоне ---------- */
+.ny-snow {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  overflow: hidden;
+}
+
+.ny-flake {
+  position: absolute;
+  top: -24px;
+  color: #ffffff;
+  text-shadow: 0 1px 4px rgba(101, 114, 46, 0.38);
+  animation: ny-fall linear infinite;
+  user-select: none;
+  line-height: 1;
+}
+
+@keyframes ny-fall {
+  0% {
+    transform: translate3d(0, -20px, 0) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.95;
+  }
+  85% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(38px, 106vh, 0) rotate(220deg);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ny-bulb,
+  .ny-flake,
+  .ny-bokeh span {
+    animation: none !important;
+  }
+}

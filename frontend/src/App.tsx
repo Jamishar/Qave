@@ -4,6 +4,12 @@ import { api } from "./api/client";
 import { AdminPanel } from "./components/AdminPanel";
 import { BaristaScanner } from "./components/BaristaScanner";
 import { LoyaltyCard } from "./components/LoyaltyCard";
+import {
+  NEW_YEAR_THEME,
+  NewYearGarland,
+  NewYearSnow,
+  NewYearSnowCap,
+} from "./components/NewYearDecor";
 import type { UserProfile } from "./types";
 
 type MainView = "card" | "scanner" | "admin";
@@ -44,6 +50,13 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    document.body.classList.toggle("theme-ny", NEW_YEAR_THEME);
+    return () => {
+      document.body.classList.remove("theme-ny");
+    };
+  }, []);
+
+  useEffect(() => {
     try {
       WebApp.ready();
       WebApp.expand();
@@ -64,7 +77,11 @@ export function App() {
     return (
       <main className="app-shell center-screen">
         <div className="splash-logo">Qave</div>
-        <div className="splash-tagline">от зерна до идеального эспрессо</div>
+        <div className="splash-tagline">
+          {NEW_YEAR_THEME
+            ? "с наступающим · от зерна до эспрессо"
+            : "от зерна до идеального эспрессо"}
+        </div>
         <p className="muted">Загружаем карту лояльности...</p>
       </main>
     );
@@ -91,21 +108,31 @@ export function App() {
     profile.role === "admin" || profile.role === "director" || profile.role === "manager";
 
   return (
-    <main className="app-shell">
-      <header className="app-header">
-        <div className="brand">
-          <h1 className="app-title">{profile.coffee_shop_name}</h1>
-          <span className="brand-tagline">от зерна до идеального эспрессо</span>
+    <>
+      <NewYearSnow />
+      <main className="app-shell">
+        <div className="header-wrap">
+          <header className="app-header">
+            <NewYearSnowCap />
+            <div className="brand">
+              <h1 className="app-title">{profile.coffee_shop_name}</h1>
+              <span className="brand-tagline">
+                {NEW_YEAR_THEME
+                  ? "с наступающим · от зерна до эспрессо"
+                  : "от зерна до идеального эспрессо"}
+              </span>
+            </div>
+            <span className="role-badge">
+              {(profile.role === "barista" ||
+                profile.role === "manager" ||
+                profile.role === "director") &&
+              profile.barista_name
+                ? profile.barista_name
+                : ROLE_LABELS[profile.role]}
+            </span>
+          </header>
+          <NewYearGarland />
         </div>
-        <span className="role-badge">
-          {(profile.role === "barista" ||
-            profile.role === "manager" ||
-            profile.role === "director") &&
-          profile.barista_name
-            ? profile.barista_name
-            : ROLE_LABELS[profile.role]}
-        </span>
-      </header>
 
       {(isBarista || isAdminOrManager) && (
         <nav className="nav-tabs" aria-label="Основная навигация">
@@ -153,7 +180,12 @@ export function App() {
         />
       )}
 
-      <footer className="app-footer">Свежеобжаренный кофе · каждый день</footer>
+      <footer className="app-footer">
+        {NEW_YEAR_THEME
+          ? "С Новым годом · свежеобжаренный кофе каждый день"
+          : "Свежеобжаренный кофе · каждый день"}
+      </footer>
     </main>
+    </>
   );
 }

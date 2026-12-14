@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { api } from "../api/client";
+import {
+  NEW_YEAR_THEME,
+  NewYearGiftIcon,
+  NewYearHeroDecor,
+  NewYearQrDecor,
+} from "./NewYearDecor";
 import type { UserProfile } from "../types";
 
 const REFRESH_INTERVAL_SEC = 60;
@@ -70,14 +76,28 @@ export function LoyaltyCard({ profile, onRefreshProfile }: Props) {
     sortedTiers[0];
   const nextTier = sortedTiers.find((t) => t.min_spent_uzs > profile.current_cycle_spent_uzs);
 
+  const progressPct = Math.min(100, Math.round((Math.min(profile.stamps_count, target) / target) * 100));
+
   return (
     <>
-      <section className="card">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-          <h2 className="card-title">Ваши штампы</h2>
-          <span className="muted">
-            {profile.stamps_count} из {target}
-          </span>
+      <section className="card loyalty-hero">
+        <NewYearHeroDecor />
+
+        <div className="hero-head">
+          <div>
+            <div className="eyebrow">
+              {NEW_YEAR_THEME ? "Новогодняя карта" : "Карта гостя"}
+            </div>
+            <h2 className="card-title">Ваши штампы</h2>
+          </div>
+          <div className="hero-counter">
+            {profile.stamps_count}
+            <small>/{target}</small>
+          </div>
+        </div>
+
+        <div className="progress-track">
+          <div className="progress-fill" style={{ width: `${progressPct}%` }} />
         </div>
 
         <div
@@ -87,8 +107,12 @@ export function LoyaltyCard({ profile, onRefreshProfile }: Props) {
           {Array.from({ length: target }, (_, index) => {
             const filled = index < profile.stamps_count;
             return (
-              <div key={index} className={`stamp-slot ${filled ? "filled" : ""}`}>
-                {filled ? "☕" : index + 1}
+              <div
+                key={index}
+                data-i={index + 1}
+                className={`stamp-slot ${filled ? "filled" : ""}`}
+              >
+                {filled ? (NEW_YEAR_THEME ? "✦" : "☕") : index + 1}
               </div>
             );
           })}
@@ -110,12 +134,17 @@ export function LoyaltyCard({ profile, onRefreshProfile }: Props) {
         </p>
 
         <div className={`free-banner ${profile.coupons.length > 0 ? "has-free" : ""}`}>
-          <div>
-            <div style={{ fontWeight: 700, fontSize: 15 }}>Подарочные купоны</div>
-            <div className="muted">
-              {profile.coupons.length > 0
-                ? "Покажите QR бариста, чтобы забрать напиток"
-                : `Накопите ${target} штампов для подарка`}
+          <div className="free-left">
+            <NewYearGiftIcon />
+            <div>
+              <div className="free-title">
+                {NEW_YEAR_THEME ? "Подарочные кофе" : "Подарочные купоны"}
+              </div>
+              <div className="muted">
+                {profile.coupons.length > 0
+                  ? "Покажите QR бариста, чтобы забрать напиток"
+                  : `Накопите ${target} штампов для подарка`}
+              </div>
             </div>
           </div>
           <div className="free-count">{profile.coupons.length}</div>
@@ -136,6 +165,8 @@ export function LoyaltyCard({ profile, onRefreshProfile }: Props) {
       </section>
 
       <section className="card qr-box">
+        <NewYearQrDecor />
+        <div className="eyebrow">{NEW_YEAR_THEME ? "С наступающим" : "Ваш код"}</div>
         <h2 className="card-title">Покажите QR бариста</h2>
 
         {error && (
