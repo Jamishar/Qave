@@ -42,8 +42,8 @@ export function NewYearSnowCap() {
   return (
     <svg className="ny-snow-cap" viewBox="0 0 380 14" preserveAspectRatio="none" aria-hidden="true">
       <path
-        d="M0 9 Q18 1 42 7 Q72 12 104 5 Q142 0 176 7 Q210 12 246 4 Q286 0 322 7 Q352 12 380 6 L380 14 L0 14 Z"
-        fill="rgba(255, 254, 250, 0.92)"
+        d="M0 14 Q6 5 26 5 Q56 5 84 9 Q116 12 150 5 Q186 0 220 7 Q254 12 292 4 Q332 0 358 6 Q374 8 380 14 Z"
+        fill="rgba(255, 254, 250, 0.94)"
       />
     </svg>
   );
