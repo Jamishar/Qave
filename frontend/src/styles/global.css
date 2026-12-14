@@ -772,11 +772,15 @@ body {
 }
 
 .stamps-grid-6 {
-  grid-template-columns: repeat(6, 1fr);
-  gap: 8px;
+  width: 100%;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
 }
 
 .stamps-grid-6 .stamp-slot {
+  width: 100%;
+  min-width: 0;
+  aspect-ratio: 1 / 1;
   font-size: 18px;
   border-radius: 12px;
 }
