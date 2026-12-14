@@ -39,13 +39,13 @@ async def notify_stamp_added(
 ) -> None:
     if earned_tier is not None:
         text = (
-            f"+1 штамп! 🎉 Вы собрали 7 из 7 и получили подарочный купон — "
+            f"+1 штамп! 🎉 Вы собрали 6 из 6 и получили подарочный купон — "
             f"<b>Уровень {earned_tier.tier} ({earned_tier.title})</b>!\n"
             f"Доступно в подарок: {earned_tier.drinks_description}.\n"
             "Покажите QR бариста, чтобы забрать напиток."
         )
     else:
-        text = f"+1 штамп! ☕ Сейчас у тебя {stamps_count} из 7."
+        text = f"+1 штамп! ☕ Сейчас у тебя {stamps_count} из 6."
     await _send_safe(bot, session_maker, user_id, telegram_id, text)
 
 

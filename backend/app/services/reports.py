@@ -244,7 +244,7 @@ def build_report_xlsx(report: PeriodReport) -> bytes:
     header_font = Font(bold=True, color="FFFFFF")
     header_fill = PatternFill(start_color="5F6B36", end_color="5F6B36", fill_type="solid")
 
-    ws.append(["Отчёт Qave Coffee", report.label])
+    ws.append(["Отчёт Qave", report.label])
     ws["A1"].font = title_font
     ws["B1"].font = Font(bold=True, size=11)
     ws.append([])

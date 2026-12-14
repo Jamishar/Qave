@@ -71,7 +71,7 @@ export function AdminStats({ onOpenDatabase, onOpenTiers }: Props) {
       </button>
 
       <button type="button" className="btn btn-secondary" onClick={onOpenTiers}>
-        Уровни подарков (3)
+        Уровни подарков (4)
       </button>
     </section>
   );

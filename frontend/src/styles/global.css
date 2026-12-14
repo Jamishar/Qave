@@ -93,8 +93,7 @@ body {
   font-family: var(--font-display);
   font-weight: 400;
   font-size: 22px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
+  letter-spacing: 0.04em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -524,8 +523,9 @@ body {
 
 .splash-logo {
   font-family: var(--font-display);
+  font-weight: 400;
   font-size: 40px;
-  letter-spacing: 0.24em;
+  letter-spacing: 0.04em;
   color: var(--ink);
 }
 
@@ -771,14 +771,14 @@ body {
   gap: 8px;
 }
 
-.stamps-grid-7 {
-  grid-template-columns: repeat(7, 1fr);
-  gap: 6px;
+.stamps-grid-6 {
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
 }
 
-.stamps-grid-7 .stamp-slot {
-  font-size: 16px;
-  border-radius: 10px;
+.stamps-grid-6 .stamp-slot {
+  font-size: 18px;
+  border-radius: 12px;
 }
 
 .coupon-card {

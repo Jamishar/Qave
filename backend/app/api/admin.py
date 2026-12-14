@@ -47,7 +47,13 @@ from app.services.broadcast import (
     ensure_default_slots,
     run_broadcast,
 )
-from app.services.loyalty import STAMPS_TARGET, determine_reward_tier, ensure_default_tiers
+from app.services.loyalty import (
+    STAMPS_TARGET,
+    determine_reward_tier,
+    ensure_default_tiers,
+    get_quarter_key,
+    sync_quarter_spend,
+)
 from app.services.reports import PeriodType, build_period_report, build_report_xlsx
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -222,6 +228,7 @@ async def list_users(
     filter_by: str = Query(default="all", alias="filter"),
     _admin: User = Depends(admin_only),
     db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> AdminUsersPageResponse:
     tx_agg = (
         select(
@@ -280,6 +287,7 @@ async def list_users(
         )
     ).all()
 
+    current_q = get_quarter_key(settings.tz)
     return AdminUsersPageResponse(
         total=total,
         limit=limit,
@@ -294,7 +302,11 @@ async def list_users(
                 role=u.role,
                 barista_name=u.barista_name,
                 stamps_count=u.stamps_count,
-                current_cycle_spent_uzs=u.current_cycle_spent_uzs,
+                current_cycle_spent_uzs=(
+                    0
+                    if (u.spent_quarter_key is not None and u.spent_quarter_key != current_q)
+                    else u.current_cycle_spent_uzs
+                ),
                 free_coffees=u.free_coffees,
                 total_stamps=int(total_stamps or 0),
                 last_visit_at=last_visit_at,
@@ -667,6 +679,7 @@ async def adjust_client_stamps(
     payload: AdjustStampsRequest,
     actor: User = Depends(staff_manager),
     db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> AdjustStampsResponse:
     raw = payload.query.strip()
     if not raw:
@@ -693,6 +706,8 @@ async def adjust_client_stamps(
     if client is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Клиент не найден")
 
+    sync_quarter_spend(client, settings.tz)
+
     if payload.delta == 1:
         if client.stamps_count < STAMPS_TARGET - 1:
             client.stamps_count += 1
@@ -700,7 +715,6 @@ async def adjust_client_stamps(
             tier = await determine_reward_tier(db, client.current_cycle_spent_uzs)
             db.add(RewardCoupon(user_id=client.id, tier=tier.tier, is_used=False))
             client.stamps_count = 0
-            client.current_cycle_spent_uzs = 0
             client.free_coffees += 1
         tx_action = "adjust_plus"
     else:
@@ -771,8 +785,11 @@ async def update_tier(
     _admin: User = Depends(admin_only),
     db: AsyncSession = Depends(get_db),
 ) -> RewardTierItem:
-    if tier_id not in (1, 2, 3):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Уровень должен быть 1, 2 или 3")
+    if tier_id not in (1, 2, 3, 4):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Уровень должен быть 1, 2, 3 или 4",
+        )
     await ensure_default_tiers(db)
     tier = (await db.execute(select(RewardTier).where(RewardTier.tier == tier_id))).scalar_one()
     tier.min_spent_uzs = payload.min_spent_uzs

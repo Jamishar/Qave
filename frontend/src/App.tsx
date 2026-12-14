@@ -63,7 +63,7 @@ export function App() {
   if (loading) {
     return (
       <main className="app-shell center-screen">
-        <div className="splash-logo">QAVE</div>
+        <div className="splash-logo">Qave</div>
         <div className="splash-tagline">от зерна до идеального эспрессо</div>
         <p className="muted">Загружаем карту лояльности...</p>
       </main>
@@ -73,7 +73,7 @@ export function App() {
   if (!profile) {
     return (
       <main className="app-shell center-screen">
-        <div className="splash-logo">QAVE</div>
+        <div className="splash-logo">Qave</div>
         <div className="alert alert-error">{error || "Не удалось авторизоваться"}</div>
         <button type="button" className="btn btn-primary" onClick={() => void loadProfile(true)}>
           Повторить

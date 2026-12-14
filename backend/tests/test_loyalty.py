@@ -8,14 +8,17 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.database import Base
-from app.models import QRToken, RewardCoupon, Transaction, User
+from app.models import QRToken, RewardTier, Transaction, User
 from app.services.loyalty import (
     apply_stamp,
+    ensure_default_tiers,
     get_active_coupons,
+    get_quarter_key,
     is_shift_open,
     issue_qr_token,
     redeem_coupon,
     scan_qr_token,
+    sync_quarter_spend,
 )
 
 
@@ -33,7 +36,10 @@ async def db_session():
 
 
 @pytest.mark.asyncio
-async def test_stamp_cycle_7_tiers_and_redeem(db_session: AsyncSession):
+async def test_stamp_cycle_6_quarterly_spend_and_redeem(db_session: AsyncSession):
+    tz = ZoneInfo("Asia/Tashkent")
+    q4_time = datetime(2026, 12, 14, 10, 0, tzinfo=timezone.utc)
+
     client = User(telegram_id=101, role="client")
     barista = User(telegram_id=202, role="barista", barista_name="Аня")
     db_session.add_all([client, barista])
@@ -41,22 +47,28 @@ async def test_stamp_cycle_7_tiers_and_redeem(db_session: AsyncSession):
     await db_session.refresh(client)
     await db_session.refresh(barista)
 
-    # Первые 6 штампов по 30 000 сум = 180 000 сум
-    for expected in range(1, 7):
+    # Первые 5 штампов по 35 000 сум = 175 000 сум
+    for expected in range(1, 6):
         qr = await issue_qr_token(db_session, client, ttl_seconds=90)
         scanned = await scan_qr_token(db_session, qr.token)
         assert scanned.id == client.id
 
-        updated, earned_tier = await apply_stamp(db_session, qr.token, barista, amount_uzs=30_000)
+        updated, earned_tier = await apply_stamp(
+            db_session, qr.token, barista, amount_uzs=35_000, tz=tz, now_utc=q4_time
+        )
         assert updated.stamps_count == expected
-        assert updated.current_cycle_spent_uzs == expected * 30_000
+        assert updated.current_cycle_spent_uzs == expected * 35_000
+        assert updated.spent_quarter_key == "2026-Q4"
         assert earned_tier is None
 
-    # 7-й штамп на 30 000 сум -> итого 210 000 сум -> Уровень 2 (Классика, >= 180 000)
-    qr7 = await issue_qr_token(db_session, client, ttl_seconds=90)
-    updated, earned_tier = await apply_stamp(db_session, qr7.token, barista, amount_uzs=30_000)
+    # 6-й штамп на 35 000 сум -> итого 210 000 сум -> Уровень 2 (Классика, >= 180 000)
+    # Важно: stamps_count сбрасывается в 0, а current_cycle_spent_uzs остаётся 210 000!
+    qr6 = await issue_qr_token(db_session, client, ttl_seconds=90)
+    updated, earned_tier = await apply_stamp(
+        db_session, qr6.token, barista, amount_uzs=35_000, tz=tz, now_utc=q4_time
+    )
     assert updated.stamps_count == 0
-    assert updated.current_cycle_spent_uzs == 0
+    assert updated.current_cycle_spent_uzs == 210_000
     assert earned_tier is not None
     assert earned_tier.tier == 2
 
@@ -66,15 +78,46 @@ async def test_stamp_cycle_7_tiers_and_redeem(db_session: AsyncSession):
 
     # Повторное использование того же QR -> 409
     with pytest.raises(HTTPException) as exc_info:
-        await apply_stamp(db_session, qr7.token, barista, amount_uzs=30_000)
+        await apply_stamp(db_session, qr6.token, barista, amount_uzs=35_000, tz=tz, now_utc=q4_time)
     assert exc_info.value.status_code == 409
 
-    # Списание купона
+    # Второй цикл в том же квартале: ещё 6 штампов по 50 000 сум = +300 000 -> итого 510 000 -> Уровень 4 (Премиум)
+    for _ in range(5):
+        qr = await issue_qr_token(db_session, client, ttl_seconds=90)
+        updated, earned_tier = await apply_stamp(
+            db_session, qr.token, barista, amount_uzs=50_000, tz=tz, now_utc=q4_time
+        )
+        assert earned_tier is None
+
+    qr12 = await issue_qr_token(db_session, client, ttl_seconds=90)
+    updated, earned_tier = await apply_stamp(
+        db_session, qr12.token, barista, amount_uzs=50_000, tz=tz, now_utc=q4_time
+    )
+    assert updated.stamps_count == 0
+    assert updated.current_cycle_spent_uzs == 510_000
+    assert earned_tier is not None
+    assert earned_tier.tier == 4
+    assert earned_tier.title == "Премиум"
+
+    # Наступает новый квартал: 1 января 2027 00:05 по Ташкенту (= 31 дек 19:05 UTC)
+    q1_2027 = datetime(2026, 12, 31, 19, 5, tzinfo=timezone.utc)
+    assert get_quarter_key(tz, now_utc=q1_2027) == "2027-Q1"
+    changed = sync_quarter_spend(updated, tz, now_utc=q1_2027)
+    assert changed is True
+    assert updated.current_cycle_spent_uzs == 0
+    assert updated.spent_quarter_key == "2027-Q1"
+    await db_session.commit()
+
+    # Неиспользованные купоны (2 шт.) НЕ сгорают при смене квартала!
+    coupons_after = await get_active_coupons(db_session, client.id)
+    assert len(coupons_after) == 2
+
+    # Списание первого купона в новом квартале работает
     qr_redeem = await issue_qr_token(db_session, client, ttl_seconds=90)
     redeemed, tier_info, remaining = await redeem_coupon(db_session, qr_redeem.token, barista, coupon_id)
     assert tier_info.tier == 2
-    assert remaining == 0
-    assert redeemed.free_coffees == 0
+    assert remaining == 1
+    assert redeemed.free_coffees == 1
 
     # Повторное списание того же купона -> 400
     qr_again = await issue_qr_token(db_session, client, ttl_seconds=90)
@@ -83,8 +126,28 @@ async def test_stamp_cycle_7_tiers_and_redeem(db_session: AsyncSession):
     assert exc_info.value.status_code == 400
 
     txs = (await db_session.execute(select(Transaction))).scalars().all()
-    assert len(txs) == 8
-    assert sum(t.amount_uzs for t in txs if t.action == "stamp") == 210_000
+    assert len(txs) == 13
+    assert sum(t.amount_uzs for t in txs if t.action == "stamp") == 510_000
+
+
+@pytest.mark.asyncio
+async def test_ensure_default_tiers_preserves_existing_and_adds_tier4(db_session: AsyncSession):
+    # Имитируем существующую БД с кастомными уровнями 1–3
+    db_session.add_all(
+        [
+            RewardTier(tier=1, min_spent_uzs=0, title="Кастом 1", drinks_description="Эспрессо"),
+            RewardTier(tier=2, min_spent_uzs=150_000, title="Кастом 2", drinks_description="Латте"),
+            RewardTier(tier=3, min_spent_uzs=250_000, title="Кастом 3", drinks_description="Раф"),
+        ]
+    )
+    await db_session.commit()
+
+    tiers = await ensure_default_tiers(db_session)
+    assert [t.tier for t in tiers] == [1, 2, 3, 4]
+    assert tiers[0].title == "Кастом 1"
+    assert tiers[1].min_spent_uzs == 150_000
+    assert tiers[3].title == "Премиум"
+    assert tiers[3].min_spent_uzs == 500_000
 
 
 @pytest.mark.asyncio
@@ -126,11 +189,7 @@ async def test_qr_cleanup_keeps_single_active_token(db_session: AsyncSession):
 
 def test_shift_hours_tashkent():
     tz = ZoneInfo("Asia/Tashkent")
-    # 07:59 Ташкент = 02:59 UTC -> закрыто
     assert is_shift_open(tz, now_utc=datetime(2026, 12, 8, 2, 59, tzinfo=timezone.utc)) is False
-    # 08:00 Ташкент = 03:00 UTC -> открыто
     assert is_shift_open(tz, now_utc=datetime(2026, 12, 8, 3, 0, tzinfo=timezone.utc)) is True
-    # 22:59 Ташкент = 17:59 UTC -> открыто
     assert is_shift_open(tz, now_utc=datetime(2026, 12, 8, 17, 59, tzinfo=timezone.utc)) is True
-    # 23:00 Ташкент = 18:00 UTC -> закрыто
     assert is_shift_open(tz, now_utc=datetime(2026, 12, 8, 18, 0, tzinfo=timezone.utc)) is False

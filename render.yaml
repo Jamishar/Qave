@@ -29,7 +29,7 @@ services:
       - key: ADMIN_TELEGRAM_IDS
         sync: false
       - key: COFFEE_SHOP_NAME
-        value: Qave Coffee
+        value: Qave
       - key: TIMEZONE
         value: Asia/Tashkent
       - key: INIT_DATA_MAX_AGE_SECONDS

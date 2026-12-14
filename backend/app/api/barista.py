@@ -22,6 +22,7 @@ from app.services.loyalty import (
     get_active_coupons,
     redeem_coupon,
     scan_qr_token,
+    sync_quarter_spend,
 )
 from app.services.notifications import notify_coupon_redeemed, notify_stamp_added
 
@@ -38,6 +39,9 @@ async def scan_qr(
 ) -> ScannedClientResponse:
     ensure_shift_open(settings.tz)
     client = await scan_qr_token(db, payload.token)
+    if sync_quarter_spend(client, settings.tz):
+        await db.commit()
+        await db.refresh(client)
     active_coupons = await get_active_coupons(db, client.id)
     return ScannedClientResponse(
         client_id=client.id,
@@ -67,7 +71,9 @@ async def stamp_client(
     settings: Settings = Depends(get_settings),
 ) -> ActionResultResponse:
     ensure_shift_open(settings.tz)
-    client, earned_tier = await apply_stamp(db, payload.token, barista, payload.amount_uzs)
+    client, earned_tier = await apply_stamp(
+        db, payload.token, barista, payload.amount_uzs, tz=settings.tz
+    )
     await notify_stamp_added(
         bot=get_bot(),
         session_maker=async_session_maker,

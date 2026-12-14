@@ -63,7 +63,7 @@ export function LoyaltyCard({ profile, onRefreshProfile }: Props) {
     return () => document.removeEventListener("visibilitychange", onVisibilityChange);
   }, [fetchQr, onRefreshProfile]);
 
-  const target = profile.stamps_target || 7;
+  const target = profile.stamps_target || 6;
   const sortedTiers = [...profile.tiers].sort((a, b) => a.min_spent_uzs - b.min_spent_uzs);
   const currentTier =
     sortedTiers.filter((t) => profile.current_cycle_spent_uzs >= t.min_spent_uzs).pop() ||
@@ -81,7 +81,7 @@ export function LoyaltyCard({ profile, onRefreshProfile }: Props) {
         </div>
 
         <div
-          className="stamps-grid stamps-grid-7"
+          className="stamps-grid stamps-grid-6"
           aria-label={`Собрано ${profile.stamps_count} из ${target} штампов`}
         >
           {Array.from({ length: target }, (_, index) => {
@@ -95,11 +95,11 @@ export function LoyaltyCard({ profile, onRefreshProfile }: Props) {
         </div>
 
         <p className="muted">
-          За каждые {target} купленных кофе — 8-й в подарок.
+          За каждые {target} купленных кофе — {target + 1}-й в подарок.
           {currentTier && (
             <>
               {" "}
-              Накоплено за цикл: <b>{formatUzs(profile.current_cycle_spent_uzs)}</b> (уровень:{" "}
+              Накоплено за квартал: <b>{formatUzs(profile.current_cycle_spent_uzs)}</b> (уровень:{" "}
               <b>{currentTier.title}</b>
               {nextTier
                 ? `, до «${nextTier.title}» ещё ${formatUzs(nextTier.min_spent_uzs - profile.current_cycle_spent_uzs)}`

@@ -65,7 +65,7 @@ export function AdminTiers({ onBack }: Props) {
       </div>
 
       <p className="muted">
-        На 7-м штампе система сравнивает сумму за цикл с порогами и выдаёт купон подходящего уровня.
+        На 6-м штампе система сравнивает накопленную за квартал сумму с порогами и выдаёт купон подходящего уровня. Сумма и уровень сбрасываются раз в квартал (1 янв / 1 апр / 1 июл / 1 окт), неиспользованные купоны не сгорают.
       </p>
 
       {notice && <div className="alert alert-success">{notice}</div>}
@@ -91,7 +91,7 @@ export function AdminTiers({ onBack }: Props) {
               </label>
 
               <label className="field-label">
-                Порог суммы за 7 покупок (сум)
+                Порог суммы за квартал (сум)
                 <input
                   type="number"
                   min={0}

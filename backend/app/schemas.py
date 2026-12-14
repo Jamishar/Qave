@@ -32,7 +32,7 @@ class UserProfileResponse(BaseModel):
     role: Literal["client", "barista", "manager", "director", "admin"]
     barista_name: str | None = None
     stamps_count: int
-    stamps_target: int = 7
+    stamps_target: int = 6
     current_cycle_spent_uzs: int = 0
     free_coffees: int
     coupons: list[CouponItem] = []
@@ -65,7 +65,7 @@ class ScannedClientResponse(BaseModel):
     client_id: int
     telegram_id: int
     stamps_count: int
-    stamps_target: int = 7
+    stamps_target: int = 6
     current_cycle_spent_uzs: int = 0
     free_coffees: int
     coupons: list[CouponItem] = []

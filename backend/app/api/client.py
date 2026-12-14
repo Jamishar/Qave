@@ -20,6 +20,7 @@ from app.services.loyalty import (
     get_active_coupons,
     is_shift_open,
     issue_qr_token,
+    sync_quarter_spend,
 )
 
 router = APIRouter(prefix="/api", tags=["client"])
@@ -31,6 +32,9 @@ async def get_me(
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> UserProfileResponse:
+    if sync_quarter_spend(user, settings.tz):
+        await db.commit()
+        await db.refresh(user)
     tiers = await ensure_default_tiers(db)
     active_coupons = await get_active_coupons(db, user.id)
 

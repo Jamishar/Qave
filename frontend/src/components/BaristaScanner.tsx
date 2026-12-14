@@ -144,8 +144,8 @@ export function BaristaScanner({ isShiftOpen }: Props) {
           <b>Готово!</b>{" "}
           {result.action === "stamp"
             ? result.earned_tier
-              ? `Начислен 7-й штамп! Клиенту #${result.client_id} выдан купон: Уровень ${result.earned_tier.tier} (${result.earned_tier.title}).`
-              : `Начислен +1 штамп клиенту #${result.client_id} (сейчас ${result.stamps_count} из 7).`
+              ? `Начислен 6-й штамп! Клиенту #${result.client_id} выдан купон: Уровень ${result.earned_tier.tier} (${result.earned_tier.title}).`
+              : `Начислен +1 штамп клиенту #${result.client_id} (сейчас ${result.stamps_count} из 6).`
             : `Подарочный купон списан у клиента #${result.client_id} (осталось: ${result.free_coffees}).`}
         </div>
       )}
@@ -164,7 +164,7 @@ export function BaristaScanner({ isShiftOpen }: Props) {
               </span>
             </div>
             <div className="stat-tile" style={{ gridColumn: "1 / -1" }}>
-              <span className="stat-label">Сумма за текущий цикл</span>
+              <span className="stat-label">Сумма за текущий квартал</span>
               <span className="stat-value" style={{ fontSize: 20 }}>
                 {formatUzs(client.current_cycle_spent_uzs)}
               </span>

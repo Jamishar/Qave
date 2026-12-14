@@ -68,4 +68,4 @@ async def test_find_inactive_clients_filters(db_session: AsyncSession):
     assert found_tg_ids == {10, 11}
 
     assert "подарочный кофе" in build_reminder_text(eligible_free, True)
-    assert "3 из 7" in build_reminder_text(eligible_stamps, False)
+    assert "3 из 6" in build_reminder_text(eligible_stamps, False)

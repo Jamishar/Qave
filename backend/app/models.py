@@ -19,6 +19,7 @@ class User(Base):
     barista_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
     stamps_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     current_cycle_spent_uzs: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    spent_quarter_key: Mapped[str | None] = mapped_column(String(10), nullable=True)
     free_coffees: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     is_blocked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     last_reminder_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

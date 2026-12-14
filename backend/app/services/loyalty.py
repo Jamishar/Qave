@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import QRToken, RewardCoupon, RewardTier, Transaction, User
 
-STAMPS_TARGET = 7
+STAMPS_TARGET = 6
 SHIFT_START_HOUR = 8
 SHIFT_END_HOUR = 23
 
@@ -16,6 +16,7 @@ DEFAULT_TIERS = (
     (1, 0, "Базовый", "Эспрессо / Американо"),
     (2, 180_000, "Классика", "Капучино / Латте / Флэт Уайт"),
     (3, 280_000, "Авторский", "Раф / Айс-латте / Авторские напитки"),
+    (4, 500_000, "Премиум", "Любой напиток из меню + сезонный спешл"),
 )
 
 
@@ -23,6 +24,33 @@ def _as_utc(dt: datetime) -> datetime:
     if dt.tzinfo is None:
         return dt.replace(tzinfo=timezone.utc)
     return dt.astimezone(timezone.utc)
+
+
+def get_quarter_key(tz: ZoneInfo, now_utc: datetime | None = None) -> str:
+    now_local = (_as_utc(now_utc) if now_utc else datetime.now(timezone.utc)).astimezone(tz)
+    quarter = (now_local.month - 1) // 3 + 1
+    return f"{now_local.year}-Q{quarter}"
+
+
+def sync_quarter_spend(
+    user: User,
+    tz: ZoneInfo,
+    now_utc: datetime | None = None,
+) -> bool:
+    """Reset user's accumulated spend when a new calendar quarter starts.
+
+    Unused RewardCoupons are never affected.
+    Returns True if the user record was modified.
+    """
+    current_q = get_quarter_key(tz, now_utc=now_utc)
+    if user.spent_quarter_key is None:
+        user.spent_quarter_key = current_q
+        return True
+    if user.spent_quarter_key != current_q:
+        user.current_cycle_spent_uzs = 0
+        user.spent_quarter_key = current_q
+        return True
+    return False
 
 
 def is_shift_open(tz: ZoneInfo, now_utc: datetime | None = None) -> bool:
@@ -39,16 +67,18 @@ def ensure_shift_open(tz: ZoneInfo, now_utc: datetime | None = None) -> None:
 
 
 async def ensure_default_tiers(db: AsyncSession) -> list[RewardTier]:
-    tiers = (await db.execute(select(RewardTier).order_by(RewardTier.tier.asc()))).scalars().all()
-    if tiers:
-        return list(tiers)
-    created = [
+    existing = (await db.execute(select(RewardTier).order_by(RewardTier.tier.asc()))).scalars().all()
+    existing_ids = {t.tier for t in existing}
+    missing = [
         RewardTier(tier=t, min_spent_uzs=m, title=title, drinks_description=desc)
         for t, m, title, desc in DEFAULT_TIERS
+        if t not in existing_ids
     ]
-    db.add_all(created)
-    await db.commit()
-    return created
+    if missing:
+        db.add_all(missing)
+        await db.commit()
+        existing = (await db.execute(select(RewardTier).order_by(RewardTier.tier.asc()))).scalars().all()
+    return list(existing)
 
 
 async def determine_reward_tier(db: AsyncSession, spent_uzs: int) -> RewardTier:
@@ -158,6 +188,8 @@ async def apply_stamp(
     token: uuid.UUID,
     barista: User,
     amount_uzs: int,
+    tz: ZoneInfo | None = None,
+    now_utc: datetime | None = None,
 ) -> tuple[User, RewardTier | None]:
     if amount_uzs < 0:
         raise HTTPException(
@@ -173,6 +205,9 @@ async def apply_stamp(
         await db.rollback()
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Клиент не найден")
 
+    active_tz = tz or ZoneInfo("Asia/Tashkent")
+    sync_quarter_spend(client, active_tz, now_utc=now_utc)
+
     client.current_cycle_spent_uzs += amount_uzs
     earned_tier: RewardTier | None = None
 
@@ -182,7 +217,8 @@ async def apply_stamp(
         earned_tier = await determine_reward_tier(db, client.current_cycle_spent_uzs)
         db.add(RewardCoupon(user_id=client.id, tier=earned_tier.tier, is_used=False))
         client.stamps_count = 0
-        client.current_cycle_spent_uzs = 0
+        # Сумма трат и достигнутый уровень НЕ сбрасываются при получении купона —
+        # сброс происходит только при смене календарного квартала.
         client.free_coffees += 1
 
     db.add(

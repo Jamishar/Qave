@@ -63,7 +63,7 @@ def build_reminder_text(user: User, has_coupon: bool) -> str:
     if has_coupon:
         return "Привет! В Qave тебя ждёт подарочный кофе — заглядывай, покажи QR бариста!"
     return (
-        f"Давно не виделись! У тебя уже {user.stamps_count} из 7 штампов — "
+        f"Давно не виделись! У тебя уже {user.stamps_count} из 6 штампов — "
         "осталось совсем чуть-чуть до подарочного кофе."
     )
 
