@@ -3,6 +3,7 @@ export type StaffRole = "barista" | "manager" | "director" | "admin";
 export type ReportPeriod = "day" | "month" | "quarter" | "year" | "all";
 export type ClientFilter = "all" | "free" | "inactive" | "blocked";
 export type ShiftAction = "stamp" | "redeem" | "adjust_plus" | "adjust_minus";
+export type ClientTab = "home" | "qr" | "history" | "profile";
 
 export interface RewardTier {
   tier: number;
@@ -22,6 +23,10 @@ export interface CouponItem {
 export interface UserProfile {
   id: number;
   telegram_id: number;
+  first_name: string | null;
+  last_name: string | null;
+  username: string | null;
+  created_at: string | null;
   role: UserRole;
   barista_name: string | null;
   stamps_count: number;
@@ -32,6 +37,13 @@ export interface UserProfile {
   tiers: RewardTier[];
   is_shift_open: boolean;
   coffee_shop_name: string;
+}
+
+export interface ClientHistoryItem {
+  id: number;
+  action: ShiftAction;
+  amount_uzs: number;
+  created_at: string;
 }
 
 export interface QRTokenResponse {
@@ -65,6 +77,8 @@ export interface AdminStats {
   today_clients: number;
   today_stamps: number;
   today_redeems: number;
+  today_adjust_plus: number;
+  today_adjust_minus: number;
 }
 
 export interface DailyReportRow {
@@ -72,6 +86,8 @@ export interface DailyReportRow {
   unique_clients: number;
   stamps: number;
   redeems: number;
+  adjust_plus: number;
+  adjust_minus: number;
 }
 
 export interface AdminReport {
@@ -81,6 +97,8 @@ export interface AdminReport {
   new_users: number;
   stamps: number;
   redeems: number;
+  adjust_plus: number;
+  adjust_minus: number;
   daily: DailyReportRow[];
 }
 
@@ -168,6 +186,8 @@ export interface ShiftTransactionItem {
 export interface ShiftSummary {
   today_stamps: number;
   today_redeems: number;
+  today_adjust_plus: number;
+  today_adjust_minus: number;
   transactions: ShiftTransactionItem[];
 }
 

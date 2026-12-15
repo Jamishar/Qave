@@ -107,7 +107,7 @@ async def get_stats(
         )
     ).scalar_one()
 
-    today_stamps = (
+    today_raw_stamps = (
         await db.execute(
             select(func.count(Transaction.id)).where(
                 Transaction.action == "stamp",
@@ -115,6 +115,26 @@ async def get_stats(
             )
         )
     ).scalar_one()
+
+    today_adjust_plus = (
+        await db.execute(
+            select(func.count(Transaction.id)).where(
+                Transaction.action == "adjust_plus",
+                Transaction.created_at >= start_of_today_utc,
+            )
+        )
+    ).scalar_one()
+
+    today_adjust_minus = (
+        await db.execute(
+            select(func.count(Transaction.id)).where(
+                Transaction.action == "adjust_minus",
+                Transaction.created_at >= start_of_today_utc,
+            )
+        )
+    ).scalar_one()
+
+    today_stamps = max(0, today_raw_stamps + today_adjust_plus - today_adjust_minus)
 
     today_redeems = (
         await db.execute(
@@ -129,6 +149,8 @@ async def get_stats(
         today_clients=today_clients,
         today_stamps=today_stamps,
         today_redeems=today_redeems,
+        today_adjust_plus=today_adjust_plus,
+        today_adjust_minus=today_adjust_minus,
     )
 
 
@@ -159,12 +181,16 @@ async def get_report(
         new_users=report.new_users,
         stamps=report.stamps,
         redeems=report.redeems,
+        adjust_plus=report.adjust_plus,
+        adjust_minus=report.adjust_minus,
         daily=[
             DailyReportRow(
                 date=row.date,
                 unique_clients=row.unique_clients,
                 stamps=row.stamps,
                 redeems=row.redeems,
+                adjust_plus=row.adjust_plus,
+                adjust_minus=row.adjust_minus,
             )
             for row in report.daily
         ],
@@ -620,7 +646,7 @@ async def get_shift_summary(
         hour=0, minute=0, second=0, microsecond=0
     ).astimezone(timezone.utc)
 
-    today_stamps = (
+    today_raw_stamps = (
         await db.execute(
             select(func.count(Transaction.id)).where(
                 Transaction.action == "stamp",
@@ -628,6 +654,26 @@ async def get_shift_summary(
             )
         )
     ).scalar_one()
+
+    today_adjust_plus = (
+        await db.execute(
+            select(func.count(Transaction.id)).where(
+                Transaction.action == "adjust_plus",
+                Transaction.created_at >= start_of_today_utc,
+            )
+        )
+    ).scalar_one()
+
+    today_adjust_minus = (
+        await db.execute(
+            select(func.count(Transaction.id)).where(
+                Transaction.action == "adjust_minus",
+                Transaction.created_at >= start_of_today_utc,
+            )
+        )
+    ).scalar_one()
+
+    today_stamps = max(0, today_raw_stamps + today_adjust_plus - today_adjust_minus)
 
     today_redeems = (
         await db.execute(
@@ -670,6 +716,8 @@ async def get_shift_summary(
     return ShiftSummaryResponse(
         today_stamps=today_stamps,
         today_redeems=today_redeems,
+        today_adjust_plus=today_adjust_plus,
+        today_adjust_minus=today_adjust_minus,
         transactions=items,
     )
 

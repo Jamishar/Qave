@@ -29,6 +29,10 @@ class CouponItem(BaseModel):
 class UserProfileResponse(BaseModel):
     id: int
     telegram_id: int
+    first_name: str | None = None
+    last_name: str | None = None
+    username: str | None = None
+    created_at: datetime | None = None
     role: Literal["client", "barista", "manager", "director", "admin"]
     barista_name: str | None = None
     stamps_count: int
@@ -39,6 +43,13 @@ class UserProfileResponse(BaseModel):
     tiers: list[RewardTierItem] = []
     is_shift_open: bool = True
     coffee_shop_name: str
+
+
+class ClientHistoryItem(BaseModel):
+    id: int
+    action: Literal["stamp", "redeem", "adjust_plus", "adjust_minus"]
+    amount_uzs: int = 0
+    created_at: datetime
 
 
 class QRTokenResponse(BaseModel):
@@ -90,6 +101,8 @@ class AdminStatsResponse(BaseModel):
     today_clients: int
     today_stamps: int
     today_redeems: int
+    today_adjust_plus: int = 0
+    today_adjust_minus: int = 0
 
 
 class DailyReportRow(BaseModel):
@@ -97,6 +110,8 @@ class DailyReportRow(BaseModel):
     unique_clients: int
     stamps: int
     redeems: int
+    adjust_plus: int = 0
+    adjust_minus: int = 0
 
 
 class AdminReportResponse(BaseModel):
@@ -106,6 +121,8 @@ class AdminReportResponse(BaseModel):
     new_users: int
     stamps: int
     redeems: int
+    adjust_plus: int = 0
+    adjust_minus: int = 0
     daily: list[DailyReportRow]
 
 
@@ -177,6 +194,8 @@ class ShiftTransactionItem(BaseModel):
 class ShiftSummaryResponse(BaseModel):
     today_stamps: int
     today_redeems: int
+    today_adjust_plus: int = 0
+    today_adjust_minus: int = 0
     transactions: list[ShiftTransactionItem]
 
 

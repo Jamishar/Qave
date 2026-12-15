@@ -38,8 +38,10 @@ async def test_period_reports_day_month_and_all(db_session: AsyncSession):
 
     db_session.add_all(
         [
-            # 7 дек (Ташкент)
+            # 7 дек (Ташкент): 2 штампа + 1 списание + 1 правка -1 + 1 правка +1 => итого 2 штампа
             Transaction(client_id=c1.id, barista_id=barista.id, action="stamp", created_at=datetime(2026, 12, 7, 6, 30, tzinfo=timezone.utc)),
+            Transaction(client_id=c1.id, barista_id=barista.id, action="stamp", created_at=datetime(2026, 12, 7, 6, 35, tzinfo=timezone.utc)),
+            Transaction(client_id=c1.id, barista_id=barista.id, action="adjust_minus", created_at=datetime(2026, 12, 7, 6, 40, tzinfo=timezone.utc)),
             Transaction(client_id=c1.id, barista_id=barista.id, action="redeem", created_at=datetime(2026, 12, 7, 7, 0, tzinfo=timezone.utc)),
             # 5 дек (Ташкент)
             Transaction(client_id=c2.id, barista_id=barista.id, action="stamp", created_at=datetime(2026, 12, 5, 9, 0, tzinfo=timezone.utc)),
@@ -53,6 +55,8 @@ async def test_period_reports_day_month_and_all(db_session: AsyncSession):
     assert day_rep.unique_clients == 1
     assert day_rep.stamps == 1
     assert day_rep.redeems == 1
+    assert day_rep.adjust_plus == 0
+    assert day_rep.adjust_minus == 1
     assert len(day_rep.daily) == 1
 
     month_rep = await build_period_report(db_session, "month", None, tz, now_utc=now)
@@ -74,8 +78,8 @@ async def test_period_reports_day_month_and_all(db_session: AsyncSession):
     assert prev_year_rep.label == "Год 2025"
 
     csv_text = build_report_csv(month_rep).decode("utf-8-sig")
-    assert "2026-12-07;1;1;1" in csv_text
-    assert "2026-12-05;1;1;0" in csv_text
+    assert "2026-12-07;1;1;1;+0 / -1" in csv_text
+    assert "2026-12-05;1;1;0;+0 / -0" in csv_text
 
     xlsx_bytes = build_report_xlsx(month_rep)
     wb = load_workbook(io.BytesIO(xlsx_bytes))

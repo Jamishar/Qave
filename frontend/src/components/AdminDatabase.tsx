@@ -380,6 +380,12 @@ export function AdminDatabase({ onBack }: Props) {
                   <span className="stat-label">Бесплатных кофе</span>
                   <span className="stat-value">{report.redeems}</span>
                 </div>
+                <div className="stat-tile" style={{ gridColumn: "1 / -1" }}>
+                  <span className="stat-label">Корректировки (+ / −)</span>
+                  <span className="stat-value">
+                    +{report.adjust_plus} / −{report.adjust_minus}
+                  </span>
+                </div>
               </div>
 
               {report.daily.length > 0 ? (
@@ -391,6 +397,7 @@ export function AdminDatabase({ onBack }: Props) {
                         <th>Гостей</th>
                         <th>Штампов</th>
                         <th>Беспл.</th>
+                        <th>Правки</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -400,6 +407,11 @@ export function AdminDatabase({ onBack }: Props) {
                           <td>{row.unique_clients}</td>
                           <td>{row.stamps}</td>
                           <td>{row.redeems}</td>
+                          <td>
+                            {row.adjust_plus > 0 || row.adjust_minus > 0
+                              ? `+${row.adjust_plus}/−${row.adjust_minus}`
+                              : "—"}
+                          </td>
                         </tr>
                       ))}
                     </tbody>

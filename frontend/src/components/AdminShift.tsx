@@ -100,6 +100,12 @@ export function AdminShift() {
               <span className="stat-label">Бесплатных кофе</span>
               <span className="stat-value">{shift.today_redeems}</span>
             </div>
+            <div className="stat-tile" style={{ gridColumn: "1 / -1" }}>
+              <span className="stat-label">Корректировки за смену (+ / −)</span>
+              <span className="stat-value">
+                +{shift.today_adjust_plus} / −{shift.today_adjust_minus}
+              </span>
+            </div>
           </div>
         ) : (
           !error && <p className="muted">Загружаем...</p>

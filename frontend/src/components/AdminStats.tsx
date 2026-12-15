@@ -49,7 +49,7 @@ export function AdminStats({ onOpenDatabase, onOpenTiers }: Props) {
 
       {stats ? (
         <div className="stats-grid">
-          <div className="stat-tile" style={{ gridColumn: "1 / -1" }}>
+          <div className="stat-tile">
             <span className="stat-label">Пришло клиентов сегодня</span>
             <span className="stat-value">{stats.today_clients}</span>
           </div>
@@ -60,6 +60,12 @@ export function AdminStats({ onOpenDatabase, onOpenTiers }: Props) {
           <div className="stat-tile">
             <span className="stat-label">Списано подарков сегодня</span>
             <span className="stat-value">{stats.today_redeems}</span>
+          </div>
+          <div className="stat-tile">
+            <span className="stat-label">Корректировки (+ / −)</span>
+            <span className="stat-value">
+              +{stats.today_adjust_plus} / −{stats.today_adjust_minus}
+            </span>
           </div>
         </div>
       ) : (

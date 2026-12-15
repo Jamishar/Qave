@@ -23,6 +23,8 @@ class DailyRow:
     unique_clients: int
     stamps: int
     redeems: int
+    adjust_plus: int = 0
+    adjust_minus: int = 0
 
 
 @dataclass
@@ -34,6 +36,8 @@ class PeriodReport:
     stamps: int
     redeems: int
     daily: list[DailyRow]
+    adjust_plus: int = 0
+    adjust_minus: int = 0
 
 
 def _as_utc(dt: datetime) -> datetime:
@@ -169,10 +173,14 @@ async def build_period_report(
     total_clients: set[int] = set()
     total_stamps = 0
     total_redeems = 0
+    total_adjust_plus = 0
+    total_adjust_minus = 0
 
     day_clients: dict[str, set[int]] = defaultdict(set)
     day_stamps: dict[str, int] = defaultdict(int)
     day_redeems: dict[str, int] = defaultdict(int)
+    day_adjust_plus: dict[str, int] = defaultdict(int)
+    day_adjust_minus: dict[str, int] = defaultdict(int)
 
     for client_id, action, created_at in tx_rows:
         total_clients.add(client_id)
@@ -184,13 +192,21 @@ async def build_period_report(
         elif action == "redeem":
             total_redeems += 1
             day_redeems[local_day] += 1
+        elif action == "adjust_plus":
+            total_adjust_plus += 1
+            day_adjust_plus[local_day] += 1
+        elif action == "adjust_minus":
+            total_adjust_minus += 1
+            day_adjust_minus[local_day] += 1
 
     daily = [
         DailyRow(
             date=day_key,
             unique_clients=len(day_clients[day_key]),
-            stamps=day_stamps[day_key],
+            stamps=max(0, day_stamps[day_key] + day_adjust_plus[day_key] - day_adjust_minus[day_key]),
             redeems=day_redeems[day_key],
+            adjust_plus=day_adjust_plus[day_key],
+            adjust_minus=day_adjust_minus[day_key],
         )
         for day_key in sorted(day_clients.keys(), reverse=True)
     ]
@@ -200,8 +216,10 @@ async def build_period_report(
         label=label,
         unique_clients=len(total_clients),
         new_users=new_users,
-        stamps=total_stamps,
+        stamps=max(0, total_stamps + total_adjust_plus - total_adjust_minus),
         redeems=total_redeems,
+        adjust_plus=total_adjust_plus,
+        adjust_minus=total_adjust_minus,
         daily=daily,
     )
 
@@ -217,10 +235,21 @@ def build_report_csv(report: PeriodReport) -> bytes:
     writer.writerow(["Новых пользователей в боте", report.new_users])
     writer.writerow(["Выдано штампов", report.stamps])
     writer.writerow(["Списано бесплатных кофе", report.redeems])
+    writer.writerow(["Корректировки (+ / -)", f"+{report.adjust_plus} / -{report.adjust_minus}"])
     writer.writerow([])
-    writer.writerow(["Дата", "Уникальных клиентов", "Выдано штампов", "Списано бесплатных кофе"])
+    writer.writerow(
+        ["Дата", "Уникальных клиентов", "Выдано штампов", "Списано бесплатных кофе", "Корректировки (+ / -)"]
+    )
     for row in report.daily:
-        writer.writerow([row.date, row.unique_clients, row.stamps, row.redeems])
+        writer.writerow(
+            [
+                row.date,
+                row.unique_clients,
+                row.stamps,
+                row.redeems,
+                f"+{row.adjust_plus} / -{row.adjust_minus}",
+            ]
+        )
     return buf.getvalue().encode("utf-8")
 
 
@@ -259,6 +288,7 @@ def build_report_xlsx(report: PeriodReport) -> bytes:
         ("Новых пользователей в боте", report.new_users),
         ("Выдано штампов", report.stamps),
         ("Списано бесплатных кофе", report.redeems),
+        ("Корректировки (+ / −)", f"+{report.adjust_plus} / -{report.adjust_minus}"),
     ]
     for label, val in summary_rows:
         ws.append([label, val])
@@ -266,14 +296,24 @@ def build_report_xlsx(report: PeriodReport) -> bytes:
 
     ws.append([])
     daily_header_row = ws.max_row + 1
-    ws.append(["Дата", "Уникальных гостей", "Выдано штампов", "Списано бесплатных кофе"])
+    ws.append(
+        ["Дата", "Уникальных гостей", "Выдано штампов", "Списано бесплатных кофе", "Корректировки (+ / −)"]
+    )
     for cell in ws[daily_header_row]:
         cell.font = header_font
         cell.fill = header_fill
 
     for row in report.daily:
-        ws.append([row.date, row.unique_clients, row.stamps, row.redeems])
-        for col_idx in (2, 3, 4):
+        ws.append(
+            [
+                row.date,
+                row.unique_clients,
+                row.stamps,
+                row.redeems,
+                f"+{row.adjust_plus} / -{row.adjust_minus}",
+            ]
+        )
+        for col_idx in (2, 3, 4, 5):
             ws.cell(row=ws.max_row, column=col_idx).alignment = Alignment(horizontal="right")
 
     _autofit_columns(ws)
