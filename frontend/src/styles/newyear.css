@@ -12,8 +12,7 @@
 
 /* ---------- Обёртка шапки (для гирлянды снизу) ---------- */
 .header-wrap {
-  position: sticky;
-  top: 8px;
+  position: relative;
   z-index: 25;
 }
 
@@ -41,8 +40,10 @@
 .loyalty-hero .progress-track,
 .loyalty-hero .stamps-grid,
 .loyalty-hero .muted,
+.loyalty-hero .tier-progress,
 .loyalty-hero .free-banner,
-.loyalty-hero .list {
+.loyalty-hero .list,
+.loyalty-hero .hero-qr-btn {
   position: relative;
   z-index: 3;
 }
@@ -433,6 +434,89 @@ body.theme-ny .qr-frame::after {
     transform: translate3d(38px, 106vh, 0) rotate(220deg);
     opacity: 0;
   }
+}
+
+/* ---------- Новогодний слой для новых вкладок (BottomNav, Профиль, История, QR) ---------- */
+.ny-card-corner {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 88px;
+  height: 68px;
+  pointer-events: none;
+  opacity: 0.72;
+}
+
+body.theme-ny .bottom-nav-inner {
+  border-color: rgba(240, 204, 120, 0.42);
+  box-shadow:
+    0 12px 32px rgba(20, 23, 17, 0.32),
+    inset 0 1px 0 rgba(240, 204, 120, 0.18);
+}
+
+body.theme-ny .bottom-nav-btn.active {
+  background: linear-gradient(160deg, rgba(240, 204, 120, 0.2), rgba(145, 157, 73, 0.24));
+  border-color: rgba(240, 204, 120, 0.65);
+  color: #f8e5ae;
+}
+
+body.theme-ny .qr-summary-pill.has-gift {
+  background: linear-gradient(135deg, rgba(240, 204, 120, 0.22), rgba(158, 42, 43, 0.08));
+  border-color: rgba(201, 155, 67, 0.55);
+}
+
+body.theme-ny .qr-summary-pill.has-gift strong {
+  color: var(--ny-berry);
+}
+
+body.theme-ny .profile-avatar {
+  border-color: rgba(240, 204, 120, 0.65);
+  box-shadow: 0 0 14px rgba(240, 204, 120, 0.22);
+}
+
+body.theme-ny .tier-hero-card .tier-badge-pill {
+  background: rgba(240, 204, 120, 0.16);
+  border-color: rgba(240, 204, 120, 0.62);
+  color: var(--ny-gold);
+}
+
+body.theme-ny .tier-hero-card .tier-hero-fill {
+  background: linear-gradient(90deg, var(--olive), var(--ny-gold));
+  box-shadow: 0 0 10px rgba(240, 204, 120, 0.5);
+}
+
+body.theme-ny .tier-hero-card .tier-hero-drinks {
+  border-color: rgba(240, 204, 120, 0.32);
+  background: rgba(240, 204, 120, 0.08);
+}
+
+body.theme-ny .tier-hero-card .tier-hero-drinks span {
+  color: var(--ny-gold);
+}
+
+body.theme-ny .tier-step.active {
+  border-color: rgba(201, 155, 67, 0.62);
+  background: linear-gradient(135deg, var(--olive-pale), rgba(240, 204, 120, 0.2));
+}
+
+body.theme-ny .tier-step.active .tier-step-num {
+  background: linear-gradient(135deg, var(--ny-gold-deep), var(--olive-dark));
+  border-color: var(--ny-gold);
+}
+
+body.theme-ny .tier-step.active .tier-step-tag {
+  background: var(--ny-berry);
+}
+
+body.theme-ny .history-icon.redeem {
+  background: rgba(158, 42, 43, 0.12);
+  border-color: rgba(158, 42, 43, 0.35);
+  color: var(--ny-berry);
+}
+
+body.theme-ny .history-amount.redeem {
+  background: rgba(158, 42, 43, 0.12);
+  color: var(--ny-berry);
 }
 
 @media (prefers-reduced-motion: reduce) {

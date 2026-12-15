@@ -64,8 +64,7 @@ body {
 
 /* ---------- Header: dark glass bar like qave.uz navigation ---------- */
 .app-header {
-  position: sticky;
-  top: 8px;
+  position: relative;
   z-index: 10;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -899,6 +898,517 @@ body {
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: #9a9d8c;
+}
+
+/* ===== Нижняя панель навигации клиента (4 вкладки) ===== */
+.app-shell.has-bottom-nav {
+  padding-bottom: calc(98px + env(safe-area-inset-bottom, 0px));
+}
+
+.bottom-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  padding: 8px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+  pointer-events: none;
+}
+
+.bottom-nav-inner {
+  pointer-events: auto;
+  max-width: 432px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 5px;
+  border-radius: 20px;
+  background: rgba(20, 23, 17, 0.92);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(202, 211, 157, 0.24);
+  box-shadow: 0 12px 30px rgba(20, 23, 17, 0.24);
+}
+
+.bottom-nav-btn {
+  position: relative;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(245, 243, 236, 0.62);
+  border-radius: 14px;
+  padding: 8px 4px 7px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.bottom-nav-btn svg {
+  width: 19px;
+  height: 19px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.bottom-nav-btn.active {
+  background: rgba(145, 157, 73, 0.26);
+  border-color: #aab767;
+  color: #f4f7df;
+}
+
+.hero-qr-btn {
+  position: relative;
+  z-index: 3;
+}
+
+/* ===== Экран QR-кода ===== */
+.qr-summary-strip {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.qr-summary-pill {
+  background: var(--cream);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.qr-summary-pill.has-gift {
+  background: var(--olive-pale);
+  border-color: var(--olive-light);
+}
+
+.qr-summary-pill span {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--hint);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+
+.qr-summary-pill strong {
+  font-family: var(--font-num);
+  font-size: 32px;
+  line-height: 0.95;
+  font-weight: 600;
+  color: var(--olive-dark);
+}
+
+.qr-summary-pill strong small {
+  font-size: 20px;
+  color: var(--hint);
+}
+
+/* ===== Экран Профиля ===== */
+.profile-card,
+.history-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.profile-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.profile-identity {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.profile-avatar {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: linear-gradient(150deg, var(--ink-2), var(--ink-3));
+  border: 1px solid rgba(170, 183, 103, 0.55);
+  color: #f4f7df;
+  font-family: var(--font-display);
+  font-size: 20px;
+  letter-spacing: 0.04em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.profile-name {
+  font-family: var(--font-display);
+  font-size: 21px;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.profile-meta-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.profile-meta-tile {
+  background: var(--cream);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.profile-meta-label {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--hint);
+}
+
+.profile-meta-val {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.profile-section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tier-reset-pill {
+  font-size: 11px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--cream);
+  border: 1px solid var(--border);
+  color: var(--hint);
+  white-space: nowrap;
+}
+
+/* Тёмная hero-карта квартального уровня (как карта штампов) */
+.tier-hero-card .tier-hero-top,
+.tier-hero-card .tier-hero-spent-block,
+.tier-hero-card .tier-hero-track,
+.tier-hero-card .tier-hero-foot {
+  position: relative;
+  z-index: 3;
+}
+
+.tier-hero-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tier-badge-pill {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  background: rgba(145, 157, 73, 0.24);
+  border: 1px solid #aab767;
+  color: #f4f7df;
+}
+
+.tier-hero-spent-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tier-hero-spent {
+  font-family: var(--font-num);
+  font-size: 40px;
+  line-height: 0.95;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.tier-hero-track {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(245, 243, 236, 0.14);
+  overflow: hidden;
+}
+
+.tier-hero-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--olive-dark), #c5d28c);
+  transition: width 0.35s ease;
+}
+
+.tier-hero-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tier-hero-drinks {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(202, 211, 157, 0.2);
+  font-size: 13px;
+  line-height: 1.4;
+  color: #fff;
+}
+
+.tier-hero-drinks span {
+  color: #c5d28c;
+  font-weight: 500;
+}
+
+/* Роадмап уровней */
+.tiers-roadmap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tier-step {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px;
+  background: var(--cream);
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.tier-step.active {
+  border-color: var(--olive);
+  background: var(--olive-pale);
+}
+
+.tier-step.passed {
+  border-color: var(--olive-light);
+}
+
+.tier-step-num {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--paper);
+  color: var(--hint);
+  font-family: var(--font-num);
+  font-size: 18px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tier-step.active .tier-step-num {
+  background: var(--olive);
+  border-color: var(--olive-dark);
+  color: #ffffff;
+}
+
+.tier-step.passed .tier-step-num {
+  background: var(--olive-pale);
+  border-color: var(--olive);
+  color: var(--olive-dark);
+  font-family: var(--font-body);
+  font-size: 14px;
+}
+
+.tier-step-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tier-step-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tier-step-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.tier-step-tag {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--olive);
+  color: #ffffff;
+}
+
+.tier-step-threshold {
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--olive-dark);
+  white-space: nowrap;
+}
+
+/* ===== Экран Истории ===== */
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.history-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--cream);
+  border: 1px solid var(--border);
+}
+
+.history-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--olive-pale);
+  border: 1px solid var(--olive-light);
+  color: var(--olive-dark);
+}
+
+.history-icon svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.history-icon.redeem {
+  background: #f8f0dc;
+  border-color: #dec07a;
+  color: #8f6b20;
+}
+
+.history-icon.adjust-minus {
+  background: #fff0ec;
+  border-color: rgba(132, 44, 30, 0.28);
+  color: var(--danger);
+}
+
+.history-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.history-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.history-date {
+  font-size: 12px;
+  color: var(--hint);
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-amount {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--olive-dark);
+  white-space: nowrap;
+}
+
+.history-amount.redeem {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #f8f0dc;
+  color: #8f6b20;
+}
+
+.history-empty {
+  text-align: center;
+  padding: 32px 16px;
+  border-radius: 16px;
+  background: var(--cream);
+  border: 1px dashed var(--border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.history-empty-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--olive-pale);
+  border: 1px solid var(--olive-light);
+  color: var(--olive-dark);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.history-empty-icon svg {
+  width: 22px;
+  height: 22px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 @media (prefers-reduced-motion: reduce) {
