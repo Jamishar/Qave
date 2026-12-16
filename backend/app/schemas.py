@@ -211,6 +211,25 @@ class AdjustStampsResponse(BaseModel):
     free_coffees: int
 
 
+class ShiftClientDetailResponse(BaseModel):
+    id: int
+    telegram_id: int
+    first_name: str | None = None
+    last_name: str | None = None
+    username: str | None = None
+    role: str
+    barista_name: str | None = None
+    stamps_count: int
+    stamps_target: int = 6
+    current_cycle_spent_uzs: int = 0
+    free_coffees: int
+    coupons: list[CouponItem] = []
+    total_stamps: int = 0
+    last_visit_at: datetime | None = None
+    created_at: datetime | None = None
+    is_blocked: bool = False
+
+
 class BroadcastAcceptedResponse(BaseModel):
     status: str = "accepted"
     message: str = "Рассылка запущена в фоне"

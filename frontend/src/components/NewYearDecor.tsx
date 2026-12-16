@@ -204,3 +204,22 @@ export function NewYearQrDecor() {
     </>
   );
 }
+
+export function NewYearCardCorner() {
+  if (!NEW_YEAR_THEME) return null;
+  return (
+    <svg className="ny-card-corner" viewBox="0 0 100 78" fill="none" aria-hidden="true">
+      <g strokeLinecap="round">
+        <path d="M98 4 C72 14 46 28 22 50" stroke="#65722e" strokeWidth="1.5" />
+        <g stroke="#919d49" strokeWidth="1.15">
+          <path d="M84 10 L76 2 M85 11 L91 21" />
+          <path d="M68 18 L59 11 M69 19 L75 30" />
+          <path d="M52 28 L42 22 M53 29 L58 40" />
+          <path d="M36 39 L27 35 M37 40 L41 51" />
+        </g>
+      </g>
+      <circle cx="69" cy="19" r="2.8" fill="#b83739" />
+      <circle cx="63" cy="22" r="2.2" fill="#9e2a2b" />
+    </svg>
+  );
+}

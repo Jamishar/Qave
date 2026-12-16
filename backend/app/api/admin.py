@@ -35,6 +35,7 @@ from app.schemas import (
     RenameStaffRequest,
     RewardTierItem,
     RewardTierUpdateRequest,
+    ShiftClientDetailResponse,
     ShiftSummaryResponse,
     ShiftTransactionItem,
     UsersExportResponse,
@@ -633,6 +634,60 @@ async def demote_barista(
     user.role = "client"
     user.barista_name = None
     await db.commit()
+
+
+@router.get("/shift/client/{client_id}", response_model=ShiftClientDetailResponse)
+async def get_shift_client_detail(
+    client_id: int,
+    _actor: User = Depends(staff_manager),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> ShiftClientDetailResponse:
+    user = (await db.execute(select(User).where(User.id == client_id))).scalar_one_or_none()
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Клиент не найден")
+
+    if sync_quarter_spend(user, settings.tz):
+        await db.commit()
+        await db.refresh(user)
+
+    active_coupons = await get_active_coupons(db, user.id)
+    tx_stats = (
+        await db.execute(
+            select(
+                func.count(Transaction.id).filter(Transaction.action == "stamp"),
+                func.max(Transaction.created_at),
+            ).where(Transaction.client_id == user.id)
+        )
+    ).one()
+
+    return ShiftClientDetailResponse(
+        id=user.id,
+        telegram_id=user.telegram_id,
+        first_name=user.first_name,
+        last_name=user.last_name,
+        username=user.username,
+        role=user.role,
+        barista_name=user.barista_name,
+        stamps_count=user.stamps_count,
+        stamps_target=STAMPS_TARGET,
+        current_cycle_spent_uzs=user.current_cycle_spent_uzs,
+        free_coffees=len(active_coupons),
+        coupons=[
+            CouponItem(
+                id=c.id,
+                tier=t.tier,
+                title=t.title,
+                drinks_description=t.drinks_description,
+                created_at=c.created_at,
+            )
+            for c, t in active_coupons
+        ],
+        total_stamps=int(tx_stats[0] or 0),
+        last_visit_at=tx_stats[1],
+        created_at=user.created_at,
+        is_blocked=user.is_blocked,
+    )
 
 
 @router.get("/shift", response_model=ShiftSummaryResponse)

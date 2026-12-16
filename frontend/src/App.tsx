@@ -5,6 +5,8 @@ import logoSanta from "./assets/qave-logo-santa.png";
 import { api } from "./api/client";
 import { AdminPanel } from "./components/AdminPanel";
 import { BaristaScanner } from "./components/BaristaScanner";
+import { BottomNav } from "./components/BottomNav";
+import { HistoryScreen } from "./components/HistoryScreen";
 import { LoyaltyCard } from "./components/LoyaltyCard";
 import {
   NEW_YEAR_THEME,
@@ -12,7 +14,9 @@ import {
   NewYearSnow,
   NewYearSnowCap,
 } from "./components/NewYearDecor";
-import type { UserProfile } from "./types";
+import { ProfileScreen } from "./components/ProfileScreen";
+import { QrScreen } from "./components/QrScreen";
+import type { ClientTab, UserProfile } from "./types";
 
 type MainView = "card" | "scanner" | "admin";
 
@@ -27,6 +31,7 @@ const ROLE_LABELS: Record<UserProfile["role"], string> = {
 export function App() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [view, setView] = useState<MainView>("card");
+  const [clientTab, setClientTab] = useState<ClientTab>("home");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -62,8 +67,8 @@ export function App() {
     try {
       WebApp.ready();
       WebApp.expand();
-      WebApp.setHeaderColor("#f5f3ec");
-      WebApp.setBackgroundColor("#f5f3ec");
+      WebApp.setHeaderColor("#c8cda0");
+      WebApp.setBackgroundColor("#c8cda0");
     } catch {
       // ignore outside Telegram
     }
@@ -113,10 +118,15 @@ export function App() {
   const isAdminOrManager =
     profile.role === "admin" || profile.role === "director" || profile.role === "manager";
 
+  const handleClientTabChange = (tab: ClientTab) => {
+    setClientTab(tab);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   return (
     <>
       <NewYearSnow />
-      <main className="app-shell">
+      <main className={`app-shell ${view === "card" ? "has-bottom-nav" : ""}`}>
         <div className="header-wrap">
           <header className="app-header">
             <NewYearSnowCap />
@@ -169,9 +179,18 @@ export function App() {
         </nav>
       )}
 
-      {view === "card" && (
-        <LoyaltyCard profile={profile} onRefreshProfile={() => loadProfile(false)} />
+      {view === "card" && clientTab === "home" && (
+        <LoyaltyCard
+          profile={profile}
+          onRefreshProfile={() => loadProfile(false)}
+          onOpenQr={() => handleClientTabChange("qr")}
+        />
       )}
+      {view === "card" && clientTab === "qr" && (
+        <QrScreen profile={profile} onRefreshProfile={() => loadProfile(false)} />
+      )}
+      {view === "card" && clientTab === "history" && <HistoryScreen />}
+      {view === "card" && clientTab === "profile" && <ProfileScreen profile={profile} />}
       {view === "scanner" && isBarista && <BaristaScanner isShiftOpen={profile.is_shift_open} />}
       {view === "admin" && isAdminOrManager && (
         <AdminPanel
@@ -191,6 +210,7 @@ export function App() {
           : "Свежеобжаренный кофе · каждый день"}
       </footer>
     </main>
+    {view === "card" && <BottomNav activeTab={clientTab} onChange={handleClientTabChange} />}
     </>
   );
 }

@@ -14,6 +14,7 @@
   --paper: #fffefa;
   --line: #dedfd1;
 
+  --page-bg: #c8cda0;
   --bg: var(--cream);
   --surface: var(--paper);
   --text: var(--ink);
@@ -36,7 +37,7 @@
 
 html,
 body {
-  background-color: var(--bg);
+  background-color: var(--page-bg);
 }
 
 body {
@@ -897,7 +898,7 @@ body {
   font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #9a9d8c;
+  color: #3e452b;
 }
 
 /* ===== Нижняя панель навигации клиента (4 вкладки) ===== */
@@ -1409,6 +1410,166 @@ body {
   stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+/* ===== Карточка «О компании Qave» на Главной ===== */
+.about-qave-card {
+  position: relative;
+  overflow: hidden;
+  gap: 10px;
+}
+
+.about-qave-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--olive), var(--olive-light));
+}
+
+.about-qave-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.about-qave-title {
+  font-size: 19px;
+  line-height: 1.2;
+}
+
+.about-qave-lead {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.about-qave-sub {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.about-qave-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.about-qave-tag {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--olive-deep);
+  background: var(--olive-pale);
+  border: 1px solid var(--olive-light);
+  border-radius: 999px;
+  padding: 5px 10px;
+  letter-spacing: 0.01em;
+}
+
+/* ===== Кликабельная лента смены и модалка профиля клиента ===== */
+.shift-tx-row {
+  width: 100%;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--cream);
+  border: 1px solid var(--border);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  font: inherit;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.shift-tx-row:hover {
+  border-color: var(--olive);
+  background: var(--olive-pale);
+}
+
+.shift-tx-main {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.shift-tx-top {
+  font-weight: 700;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.shift-tx-client {
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.shift-tx-arrow {
+  font-size: 22px;
+  line-height: 1;
+  color: var(--hint);
+  flex-shrink: 0;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(20, 23, 17, 0.56);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px;
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 440px;
+  max-height: 88dvh;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 20px 50px rgba(20, 23, 17, 0.32);
+}
+
+.modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.modal-close-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--cream);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 @media (prefers-reduced-motion: reduce) {

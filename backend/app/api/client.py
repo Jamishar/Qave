@@ -5,9 +5,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings, get_settings
 from app.database import get_db
-from app.models import Broadcast, BroadcastClick, User
+from app.models import Broadcast, BroadcastClick, Transaction, User
 from app.schemas import (
     BroadcastClickRequest,
+    ClientHistoryItem,
     CouponItem,
     QRTokenResponse,
     RewardTierItem,
@@ -41,6 +42,10 @@ async def get_me(
     return UserProfileResponse(
         id=user.id,
         telegram_id=user.telegram_id,
+        first_name=user.first_name,
+        last_name=user.last_name,
+        username=user.username,
+        created_at=user.created_at,
         role=user.role,  # type: ignore[arg-type]
         barista_name=user.barista_name,
         stamps_count=user.stamps_count,
@@ -69,6 +74,30 @@ async def get_me(
         is_shift_open=is_shift_open(settings.tz),
         coffee_shop_name=settings.coffee_shop_name,
     )
+
+
+@router.get("/history", response_model=list[ClientHistoryItem])
+async def get_history(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> list[ClientHistoryItem]:
+    rows = (
+        await db.execute(
+            select(Transaction)
+            .where(Transaction.client_id == user.id)
+            .order_by(Transaction.created_at.desc(), Transaction.id.desc())
+            .limit(50)
+        )
+    ).scalars().all()
+    return [
+        ClientHistoryItem(
+            id=tx.id,
+            action=tx.action,  # type: ignore[arg-type]
+            amount_uzs=tx.amount_uzs,
+            created_at=tx.created_at,
+        )
+        for tx in rows
+    ]
 
 
 @router.post("/qr", response_model=QRTokenResponse)

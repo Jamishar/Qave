@@ -10,11 +10,13 @@ import type {
   BroadcastItem,
   BroadcastsPage,
   ClientFilter,
+  ClientHistoryItem,
   InviteCreateResponse,
   QRTokenResponse,
   ReportPeriod,
   RewardTier,
   ScannedClient,
+  ShiftClientDetail,
   ShiftSummary,
   StaffRole,
   UserProfile,
@@ -97,6 +99,7 @@ function buildReportQuery(q: ReportQueryParams): string {
 
 export const api = {
   getMe: () => request<UserProfile>("/api/me"),
+  getHistory: () => request<ClientHistoryItem[]>("/api/history"),
   createQr: () => request<QRTokenResponse>("/api/qr", { method: "POST" }),
   trackBroadcastClick: (broadcast_id: number) =>
     request<{ ok: boolean }>("/api/broadcast-click", {
@@ -172,6 +175,8 @@ export const api = {
     request<void>(`/api/admin/baristas/${userId}`, { method: "DELETE" }),
 
   getShift: () => request<ShiftSummary>("/api/admin/shift"),
+  getShiftClient: (clientId: number) =>
+    request<ShiftClientDetail>(`/api/admin/shift/client/${clientId}`),
   adjustStamps: (query: string, delta: 1 | -1) =>
     request<AdjustStampsResult>("/api/admin/shift/adjust", {
       method: "POST",

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client";
-import type { ShiftAction, ShiftSummary } from "../types";
+import type { ShiftAction, ShiftClientDetail, ShiftSummary } from "../types";
 
 const ACTION_LABELS: Record<ShiftAction, { text: string; badgeClass: string }> = {
   stamp: { text: "+1 штамп", badgeClass: "" },
@@ -9,15 +9,57 @@ const ACTION_LABELS: Record<ShiftAction, { text: string; badgeClass: string }> =
   adjust_minus: { text: "Правка −1", badgeClass: "" },
 };
 
+const ROLE_LABELS: Record<string, string> = {
+  client: "Клиент",
+  barista: "Бармен",
+  manager: "Менеджер",
+  director: "Директор",
+  admin: "Админ",
+};
+
 function formatTime(iso: string): string {
   try {
     return new Date(iso).toLocaleTimeString("ru-RU", {
+      timeZone: "Asia/Tashkent",
       hour: "2-digit",
       minute: "2-digit",
     });
   } catch {
     return "";
   }
+}
+
+function formatDate(iso: string | null): string {
+  if (!iso) return "—";
+  try {
+    return new Date(iso).toLocaleDateString("ru-RU", {
+      timeZone: "Asia/Tashkent",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    });
+  } catch {
+    return "—";
+  }
+}
+
+function formatDateTime(iso: string | null): string {
+  if (!iso) return "—";
+  try {
+    return new Date(iso).toLocaleString("ru-RU", {
+      timeZone: "Asia/Tashkent",
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return "—";
+  }
+}
+
+function formatUzs(amount: number): string {
+  return `${amount.toLocaleString("ru-RU")} сум`;
 }
 
 export function AdminShift() {
@@ -29,6 +71,12 @@ export function AdminShift() {
   const [adjusting, setAdjusting] = useState(false);
   const [adjustMsg, setAdjustMsg] = useState<string | null>(null);
   const [adjustErr, setAdjustErr] = useState<string | null>(null);
+
+  const [selectedClient, setSelectedClient] = useState<ShiftClientDetail | null>(null);
+  const [clientLoading, setClientLoading] = useState(false);
+  const [clientErr, setClientErr] = useState<string | null>(null);
+  const [clientMsg, setClientMsg] = useState<string | null>(null);
+  const [clientBusy, setClientBusy] = useState(false);
 
   const loadShift = useCallback(async () => {
     setLoading(true);
@@ -45,6 +93,45 @@ export function AdminShift() {
   useEffect(() => {
     void loadShift();
   }, [loadShift]);
+
+  const openClientProfile = async (clientId: number) => {
+    setClientLoading(true);
+    setClientErr(null);
+    setClientMsg(null);
+    try {
+      const detail = await api.getShiftClient(clientId);
+      setSelectedClient(detail);
+    } catch (err) {
+      setClientErr(err instanceof Error ? err.message : "Не удалось загрузить профиль клиента");
+    } finally {
+      setClientLoading(false);
+    }
+  };
+
+  const handleModalAdjust = async (delta: 1 | -1) => {
+    if (!selectedClient) return;
+    setClientBusy(true);
+    setClientErr(null);
+    setClientMsg(null);
+    try {
+      const lookup = String(selectedClient.telegram_id || selectedClient.id);
+      const res = await api.adjustStamps(lookup, delta);
+      setClientMsg(
+        delta === 1
+          ? `Добавлен +1 штамп (${res.stamps_count} из ${selectedClient.stamps_target}, подарков: ${res.free_coffees})`
+          : `Списан −1 штамп (${res.stamps_count} из ${selectedClient.stamps_target}, подарков: ${res.free_coffees})`
+      );
+      const [freshClient] = await Promise.all([
+        api.getShiftClient(selectedClient.id),
+        loadShift(),
+      ]);
+      setSelectedClient(freshClient);
+    } catch (err) {
+      setClientErr(err instanceof Error ? err.message : "Не удалось изменить штампы");
+    } finally {
+      setClientBusy(false);
+    }
+  };
 
   const handleAdjust = async (delta: 1 | -1) => {
     const clean = query.trim();
@@ -69,6 +156,18 @@ export function AdminShift() {
       setAdjusting(false);
     }
   };
+
+  const modalName = selectedClient
+    ? [selectedClient.first_name, selectedClient.last_name].filter(Boolean).join(" ").trim() ||
+      selectedClient.barista_name ||
+      `Клиент #${selectedClient.id}`
+    : "";
+
+  const modalInitials = modalName
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || "")
+    .join("");
 
   return (
     <>
@@ -156,7 +255,13 @@ export function AdminShift() {
       </section>
 
       <section className="card">
-        <h2 className="card-title">Лента операций за сегодня</h2>
+        <div>
+          <h2 className="card-title">Лента операций за сегодня</h2>
+          <p className="muted">Нажмите на клиента, чтобы открыть его профиль и изменить штампы</p>
+        </div>
+
+        {clientErr && !selectedClient && <div className="alert alert-error">{clientErr}</div>}
+
         {loading && !shift ? (
           <p className="muted">Загружаем...</p>
         ) : !shift || shift.transactions.length === 0 ? (
@@ -166,22 +271,148 @@ export function AdminShift() {
             {shift.transactions.map((tx) => {
               const badge = ACTION_LABELS[tx.action];
               return (
-                <div key={tx.id} className="list-item">
-                  <div>
-                    <div style={{ fontWeight: 700, display: "flex", alignItems: "center", gap: 6 }}>
-                      <span>{tx.client_label}</span>
+                <button
+                  key={tx.id}
+                  type="button"
+                  className="shift-tx-row"
+                  disabled={clientLoading}
+                  onClick={() => void openClientProfile(tx.client_id)}
+                >
+                  <div className="shift-tx-main">
+                    <div className="shift-tx-top">
+                      <span className="shift-tx-client">{tx.client_label}</span>
                       <span className={`mini-badge ${badge.badgeClass}`}>{badge.text}</span>
                     </div>
                     <div className="muted">
                       {formatTime(tx.created_at)} · {tx.barista_name}
+                      {tx.amount_uzs > 0 ? ` · ${formatUzs(tx.amount_uzs)}` : ""}
                     </div>
                   </div>
-                </div>
+                  <span className="shift-tx-arrow" aria-hidden="true">
+                    ›
+                  </span>
+                </button>
               );
             })}
           </div>
         )}
       </section>
+
+      {selectedClient && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Профиль клиента"
+          onClick={() => setSelectedClient(null)}
+        >
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <div className="profile-head">
+                <div className="profile-avatar" aria-hidden="true">
+                  {modalInitials || "Q"}
+                </div>
+                <div>
+                  <div className="profile-name" style={{ fontSize: 18 }}>
+                    {modalName}
+                  </div>
+                  <div className="muted">
+                    {selectedClient.username ? `@${selectedClient.username}` : "Без username"} ·{" "}
+                    {ROLE_LABELS[selectedClient.role] || selectedClient.role}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="modal-close-btn"
+                aria-label="Закрыть"
+                onClick={() => setSelectedClient(null)}
+              >
+                ✕
+              </button>
+            </div>
+
+            {clientErr && <div className="alert alert-error">{clientErr}</div>}
+            {clientMsg && <div className="alert alert-success">{clientMsg}</div>}
+
+            <div className="stats-grid">
+              <div className="stat-tile">
+                <span className="stat-label">Штампы</span>
+                <span className="stat-value">
+                  {selectedClient.stamps_count} / {selectedClient.stamps_target}
+                </span>
+              </div>
+              <div className="stat-tile">
+                <span className="stat-label">Подарков</span>
+                <span className="stat-value">{selectedClient.free_coffees}</span>
+              </div>
+              <div className="stat-tile" style={{ gridColumn: "1 / -1" }}>
+                <span className="stat-label">Потрачено за квартал</span>
+                <span className="stat-value" style={{ fontSize: 22 }}>
+                  {formatUzs(selectedClient.current_cycle_spent_uzs)}
+                </span>
+              </div>
+            </div>
+
+            <div className="profile-meta-grid">
+              <div className="profile-meta-tile">
+                <span className="profile-meta-label">Telegram ID</span>
+                <span className="profile-meta-val">{selectedClient.telegram_id}</span>
+              </div>
+              <div className="profile-meta-tile">
+                <span className="profile-meta-label">Всего штампов</span>
+                <span className="profile-meta-val">{selectedClient.total_stamps}</span>
+              </div>
+              <div className="profile-meta-tile">
+                <span className="profile-meta-label">Регистрация</span>
+                <span className="profile-meta-val">{formatDate(selectedClient.created_at)}</span>
+              </div>
+              <div className="profile-meta-tile">
+                <span className="profile-meta-label">Последний визит</span>
+                <span className="profile-meta-val">
+                  {formatDateTime(selectedClient.last_visit_at)}
+                </span>
+              </div>
+            </div>
+
+            {selectedClient.coupons.length > 0 && (
+              <div className="list">
+                {selectedClient.coupons.map((c) => (
+                  <div key={c.id} className="coupon-card">
+                    <div style={{ fontWeight: 700, fontSize: 13 }}>
+                      🎁 Уровень {c.tier} · {c.title}
+                    </div>
+                    <div className="muted" style={{ fontSize: 12 }}>
+                      {c.drinks_description}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div style={{ display: "flex", gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ flex: 1 }}
+                disabled={clientBusy}
+                onClick={() => void handleModalAdjust(1)}
+              >
+                {clientBusy ? "..." : "+1 штамп"}
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ flex: 1 }}
+                disabled={clientBusy || selectedClient.stamps_count <= 0}
+                onClick={() => void handleModalAdjust(-1)}
+              >
+                {clientBusy ? "..." : "−1 штамп"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

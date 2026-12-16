@@ -197,3 +197,22 @@ export interface AdjustStampsResult {
   stamps_count: number;
   free_coffees: number;
 }
+
+export interface ShiftClientDetail {
+  id: number;
+  telegram_id: number;
+  first_name: string | null;
+  last_name: string | null;
+  username: string | null;
+  role: UserRole;
+  barista_name: string | null;
+  stamps_count: number;
+  stamps_target: number;
+  current_cycle_spent_uzs: number;
+  free_coffees: number;
+  coupons: CouponItem[];
+  total_stamps: number;
+  last_visit_at: string | null;
+  created_at: string | null;
+  is_blocked: boolean;
+}
