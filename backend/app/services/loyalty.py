@@ -195,6 +195,7 @@ async def apply_stamp(
     token: uuid.UUID,
     barista: User,
     amount_uzs: int,
+    count: int = 1,
     tz: ZoneInfo | None = None,
     now_utc: datetime | None = None,
 ) -> tuple[User, RewardTier | None]:
@@ -202,6 +203,11 @@ async def apply_stamp(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Сумма покупки не может быть отрицательной",
+        )
+    if count < 1 or count > 20:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Количество штампов должно быть от 1 до 20",
         )
 
     user_id = await _claim_qr_token_atomically(db, token)
@@ -218,24 +224,26 @@ async def apply_stamp(
     client.current_cycle_spent_uzs += amount_uzs
     earned_tier: RewardTier | None = None
 
-    if client.stamps_count < STAMPS_TARGET - 1:
-        client.stamps_count += 1
-    else:
-        earned_tier = await determine_reward_tier(db, client.current_cycle_spent_uzs)
-        db.add(RewardCoupon(user_id=client.id, tier=earned_tier.tier, is_used=False))
-        client.stamps_count = 0
-        # Сумма трат и достигнутый уровень НЕ сбрасываются при получении купона —
-        # сброс происходит только при смене календарного квартала.
-        client.free_coffees += 1
+    for idx in range(count):
+        if client.stamps_count < STAMPS_TARGET - 1:
+            client.stamps_count += 1
+        else:
+            earned_tier = await determine_reward_tier(db, client.current_cycle_spent_uzs)
+            db.add(RewardCoupon(user_id=client.id, tier=earned_tier.tier, is_used=False))
+            client.stamps_count = 0
+            # Сумма трат и достигнутый уровень НЕ сбрасываются при получении купона —
+            # сброс происходит только при смене календарного квартала.
+            client.free_coffees += 1
 
-    db.add(
-        Transaction(
-            client_id=client.id,
-            barista_id=barista.id,
-            action="stamp",
-            amount_uzs=amount_uzs,
+        db.add(
+            Transaction(
+                client_id=client.id,
+                barista_id=barista.id,
+                action="stamp",
+                amount_uzs=amount_uzs if idx == 0 else 0,
+            )
         )
-    )
+
     await db.commit()
     await db.refresh(client)
     return client, earned_tier

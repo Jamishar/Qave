@@ -4,6 +4,13 @@ import { api } from "../api/client";
 import type { ActionResult, ScannedClient } from "../types";
 
 const QUICK_AMOUNTS = [25000, 30000, 35000, 40000, 45000];
+const QUICK_COUNTS = [1, 2, 3, 4, 5, 6];
+
+function stampWord(n: number): string {
+  if (n % 10 === 1 && n % 100 !== 11) return "штамп";
+  if (n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14)) return "штампа";
+  return "штампов";
+}
 
 function formatUzs(amount: number): string {
   return `${amount.toLocaleString("ru-RU")} сум`;
@@ -18,6 +25,7 @@ export function BaristaScanner({ isShiftOpen, onRefreshShift }: Props) {
   const [activeToken, setActiveToken] = useState<string | null>(null);
   const [client, setClient] = useState<ScannedClient | null>(null);
   const [amountInput, setAmountInput] = useState<string>("30000");
+  const [countInput, setCountInput] = useState<string>("1");
   const [result, setResult] = useState<ActionResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -55,6 +63,7 @@ export function BaristaScanner({ isShiftOpen, onRefreshShift }: Props) {
       const scanned = await api.scanQr(token);
       setActiveToken(token);
       setClient(scanned);
+      setCountInput("1");
     } catch (err) {
       setClient(null);
       setActiveToken(null);
@@ -88,6 +97,8 @@ export function BaristaScanner({ isShiftOpen, onRefreshShift }: Props) {
     }
   };
 
+  const parsedCount = Math.min(20, Math.max(1, Math.round(Number(countInput) || 1)));
+
   const handleStamp = async () => {
     if (!activeToken) return;
     const parsed = Number(amountInput.replace(/\s+/g, ""));
@@ -95,14 +106,20 @@ export function BaristaScanner({ isShiftOpen, onRefreshShift }: Props) {
       setError("Введите корректную сумму покупки в сумах");
       return;
     }
+    const rawCount = Number(countInput);
+    if (!Number.isFinite(rawCount) || rawCount < 1 || rawCount > 20) {
+      setError("Количество штампов должно быть от 1 до 20");
+      return;
+    }
 
     setBusy(true);
     setError(null);
     try {
-      const res = await api.addStamp(activeToken, Math.round(parsed));
+      const res = await api.addStamp(activeToken, Math.round(parsed), Math.round(rawCount));
       setResult(res);
       setClient(null);
       setActiveToken(null);
+      setCountInput("1");
       try {
         WebApp.HapticFeedback?.notificationOccurred("success");
       } catch {
@@ -154,8 +171,8 @@ export function BaristaScanner({ isShiftOpen, onRefreshShift }: Props) {
           <b>Готово!</b>{" "}
           {result.action === "stamp"
             ? result.earned_tier
-              ? `Начислен 6-й штамп! Клиенту #${result.client_id} выдан купон: Уровень ${result.earned_tier.tier} (${result.earned_tier.title}).`
-              : `Начислен +1 штамп клиенту #${result.client_id} (сейчас ${result.stamps_count} из 6).`
+              ? `Начислено +${result.stamps_added ?? 1} ${stampWord(result.stamps_added ?? 1)}! Клиенту #${result.client_id} выдан купон: Уровень ${result.earned_tier.tier} (${result.earned_tier.title}).`
+              : `Начислено +${result.stamps_added ?? 1} ${stampWord(result.stamps_added ?? 1)} клиенту #${result.client_id} (сейчас ${result.stamps_count} из 6).`
             : `Подарочный купон списан у клиента #${result.client_id} (осталось: ${result.free_coffees}).`}
         </div>
       )}
@@ -213,8 +230,34 @@ export function BaristaScanner({ isShiftOpen, onRefreshShift }: Props) {
             disabled={busy}
             onClick={() => void handleStamp()}
           >
-            {busy ? "Сохраняем..." : "+1 штамп"}
+            {busy ? "Сохраняем..." : `+${parsedCount} ${stampWord(parsedCount)}`}
           </button>
+
+          <label className="field-label">
+            Количество штампов (по умолчанию 1)
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={20}
+              className="input"
+              value={countInput}
+              onChange={(e) => setCountInput(e.target.value)}
+            />
+          </label>
+
+          <div className="chip-row">
+            {QUICK_COUNTS.map((cnt) => (
+              <button
+                key={cnt}
+                type="button"
+                className={`chip ${Number(countInput) === cnt ? "active" : ""}`}
+                onClick={() => setCountInput(String(cnt))}
+              >
+                {cnt}
+              </button>
+            ))}
+          </div>
 
           {client.coupons.length > 0 && (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>

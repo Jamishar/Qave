@@ -843,47 +843,59 @@ async def adjust_client_stamps(
     sync_quarter_spend(client, settings.tz)
 
     if payload.delta == 1:
-        if client.stamps_count < STAMPS_TARGET - 1:
-            client.stamps_count += 1
-        else:
-            tier = await determine_reward_tier(db, client.current_cycle_spent_uzs)
-            db.add(RewardCoupon(user_id=client.id, tier=tier.tier, is_used=False))
-            client.stamps_count = 0
-            client.free_coffees += 1
-        tx_action = "adjust_plus"
-    else:
-        if client.stamps_count > 0:
-            client.stamps_count -= 1
-        else:
-            last_coupon = (
-                await db.execute(
-                    select(RewardCoupon)
-                    .where(RewardCoupon.user_id == client.id, RewardCoupon.is_used.is_(False))
-                    .order_by(RewardCoupon.id.desc())
-                    .limit(1)
-                )
-            ).scalar_one_or_none()
-            if last_coupon is not None:
-                last_coupon.is_used = True
-                client.free_coffees = max(0, client.free_coffees - 1)
-                client.stamps_count = STAMPS_TARGET - 1
-            elif client.free_coffees > 0:
-                client.free_coffees -= 1
-                client.stamps_count = STAMPS_TARGET - 1
+        client.current_cycle_spent_uzs += payload.amount_uzs
+        for idx in range(payload.count):
+            if client.stamps_count < STAMPS_TARGET - 1:
+                client.stamps_count += 1
             else:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="У клиента уже 0 штампов и 0 активных купонов",
+                tier = await determine_reward_tier(db, client.current_cycle_spent_uzs)
+                db.add(RewardCoupon(user_id=client.id, tier=tier.tier, is_used=False))
+                client.stamps_count = 0
+                client.free_coffees += 1
+            db.add(
+                Transaction(
+                    client_id=client.id,
+                    barista_id=actor.id,
+                    action="adjust_plus",
+                    amount_uzs=payload.amount_uzs if idx == 0 else 0,
                 )
-        tx_action = "adjust_minus"
+            )
+    else:
+        client.current_cycle_spent_uzs = max(0, client.current_cycle_spent_uzs - payload.amount_uzs)
+        for idx in range(payload.count):
+            if client.stamps_count > 0:
+                client.stamps_count -= 1
+            else:
+                last_coupon = (
+                    await db.execute(
+                        select(RewardCoupon)
+                        .where(RewardCoupon.user_id == client.id, RewardCoupon.is_used.is_(False))
+                        .order_by(RewardCoupon.id.desc())
+                        .limit(1)
+                    )
+                ).scalar_one_or_none()
+                if last_coupon is not None:
+                    last_coupon.is_used = True
+                    client.free_coffees = max(0, client.free_coffees - 1)
+                    client.stamps_count = STAMPS_TARGET - 1
+                elif client.free_coffees > 0:
+                    client.free_coffees -= 1
+                    client.stamps_count = STAMPS_TARGET - 1
+                else:
+                    await db.rollback()
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="У клиента недостаточно штампов и активных купонов для списания",
+                    )
+            db.add(
+                Transaction(
+                    client_id=client.id,
+                    barista_id=actor.id,
+                    action="adjust_minus",
+                    amount_uzs=payload.amount_uzs if idx == 0 else 0,
+                )
+            )
 
-    db.add(
-        Transaction(
-            client_id=client.id,
-            barista_id=actor.id,
-            action=tx_action,
-        )
-    )
     await db.commit()
     await db.refresh(client)
 
@@ -892,6 +904,7 @@ async def adjust_client_stamps(
         client_label=_display_name(client),
         stamps_count=client.stamps_count,
         free_coffees=client.free_coffees,
+        stamps_delta=payload.delta * payload.count,
     )
 
 

@@ -29,6 +29,14 @@ async def _send_safe(
         logger.exception("Failed to send notification to telegram_id=%s", telegram_id)
 
 
+def _stamp_word(n: int) -> str:
+    if n % 10 == 1 and n % 100 != 11:
+        return "штамп"
+    if 2 <= (n % 10) <= 4 and not (12 <= (n % 100) <= 14):
+        return "штампа"
+    return "штампов"
+
+
 async def notify_stamp_added(
     bot: Bot | None,
     session_maker: async_sessionmaker[AsyncSession],
@@ -36,16 +44,18 @@ async def notify_stamp_added(
     telegram_id: int,
     stamps_count: int,
     earned_tier: RewardTier | None,
+    count: int = 1,
 ) -> None:
+    word = _stamp_word(count)
     if earned_tier is not None:
         text = (
-            f"+1 штамп! 🎉 Вы собрали 6 из 6 и получили подарочный купон — "
+            f"+{count} {word}! 🎉 Вы собрали 6 из 6 и получили подарочный купон — "
             f"<b>Уровень {earned_tier.tier} ({earned_tier.title})</b>!\n"
             f"Доступно в подарок: {earned_tier.drinks_description}.\n"
             "Покажите QR бариста, чтобы забрать напиток."
         )
     else:
-        text = f"+1 штамп! ☕ Сейчас у тебя {stamps_count} из 6."
+        text = f"+{count} {word}! ☕ Сейчас у тебя {stamps_count} из 6."
     await _send_safe(bot, session_maker, user_id, telegram_id, text)
 
 

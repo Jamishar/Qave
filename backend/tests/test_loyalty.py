@@ -207,3 +207,37 @@ async def test_manual_shift_open_close(db_session: AsyncSession):
     await db_session.commit()
     assert await is_shift_open_db(db_session) is True
     await ensure_shift_open_db(db_session)
+
+
+@pytest.mark.asyncio
+async def test_apply_multiple_stamps_rolls_over_coupons_and_keeps_single_amount(db_session: AsyncSession):
+    tz = ZoneInfo("Asia/Tashkent")
+    client = User(telegram_id=909, role="client", stamps_count=4, current_cycle_spent_uzs=100_000)
+    barista = User(telegram_id=910, role="barista", barista_name="Тест")
+    db_session.add_all([client, barista])
+    await db_session.commit()
+    await db_session.refresh(client)
+    await db_session.refresh(barista)
+
+    qr = await issue_qr_token(db_session, client, ttl_seconds=90)
+    updated, earned_tier = await apply_stamp(
+        db_session,
+        qr.token,
+        barista,
+        amount_uzs=90_000,
+        count=3,
+        tz=tz,
+    )
+    # Было 4 + 3 = 7 -> 1 купон, остаётся 1 штамп; сумма чека 90 000 прибавлена ровно 1 раз
+    assert updated.stamps_count == 1
+    assert updated.free_coffees == 1
+    assert updated.current_cycle_spent_uzs == 190_000
+    assert earned_tier is not None and earned_tier.tier == 2
+
+    txs = (
+        await db_session.execute(
+            select(Transaction).where(Transaction.client_id == client.id).order_by(Transaction.id.asc())
+        )
+    ).scalars().all()
+    assert len(txs) == 3
+    assert [t.amount_uzs for t in txs] == [90_000, 0, 0]

@@ -72,7 +72,12 @@ async def stamp_client(
 ) -> ActionResultResponse:
     await ensure_shift_open_db(db)
     client, earned_tier = await apply_stamp(
-        db, payload.token, barista, payload.amount_uzs, tz=settings.tz
+        db,
+        payload.token,
+        barista,
+        payload.amount_uzs,
+        count=payload.count,
+        tz=settings.tz,
     )
     await notify_stamp_added(
         bot=get_bot(),
@@ -81,11 +86,13 @@ async def stamp_client(
         telegram_id=client.telegram_id,
         stamps_count=client.stamps_count,
         earned_tier=earned_tier,
+        count=payload.count,
     )
     return ActionResultResponse(
         action="stamp",
         client_id=client.id,
         stamps_count=client.stamps_count,
+        stamps_added=payload.count,
         current_cycle_spent_uzs=client.current_cycle_spent_uzs,
         free_coffees=client.free_coffees,
         earned_free_coffee=earned_tier is not None,

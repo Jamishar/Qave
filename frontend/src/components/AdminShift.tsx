@@ -2,6 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { ShiftAction, ShiftClientDetail, ShiftSummary } from "../types";
 
+const QUICK_ADJUST_AMOUNTS = [0, 25000, 30000, 35000, 40000];
+
+function stampWord(n: number): string {
+  if (n % 10 === 1 && n % 100 !== 11) return "штамп";
+  if (n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14)) return "штампа";
+  return "штампов";
+}
+
 const ACTION_LABELS: Record<ShiftAction, { text: string; badgeClass: string }> = {
   stamp: { text: "+1 штамп", badgeClass: "" },
   redeem: { text: "Бесплатный кофе", badgeClass: "gold" },
@@ -73,11 +81,15 @@ export function AdminShift({ onShiftChanged }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   const [query, setQuery] = useState("");
+  const [adjustCount, setAdjustCount] = useState("1");
+  const [adjustAmount, setAdjustAmount] = useState("0");
   const [adjusting, setAdjusting] = useState(false);
   const [adjustMsg, setAdjustMsg] = useState<string | null>(null);
   const [adjustErr, setAdjustErr] = useState<string | null>(null);
 
   const [selectedClient, setSelectedClient] = useState<ShiftClientDetail | null>(null);
+  const [modalCount, setModalCount] = useState("1");
+  const [modalAmount, setModalAmount] = useState("0");
   const [clientLoading, setClientLoading] = useState(false);
   const [clientErr, setClientErr] = useState<string | null>(null);
   const [clientMsg, setClientMsg] = useState<string | null>(null);
@@ -129,6 +141,8 @@ export function AdminShift({ onShiftChanged }: Props) {
     try {
       const detail = await api.getShiftClient(clientId);
       setSelectedClient(detail);
+      setModalCount("1");
+      setModalAmount("0");
     } catch (err) {
       setClientErr(err instanceof Error ? err.message : "Не удалось загрузить профиль клиента");
     } finally {
@@ -136,19 +150,36 @@ export function AdminShift({ onShiftChanged }: Props) {
     }
   };
 
+  const parsedModalCount = Math.min(20, Math.max(1, Math.round(Number(modalCount) || 1)));
+  const parsedAdjustCount = Math.min(20, Math.max(1, Math.round(Number(adjustCount) || 1)));
+
   const handleModalAdjust = async (delta: 1 | -1) => {
     if (!selectedClient) return;
+    const countVal = Number(modalCount);
+    const amountVal = Number(modalAmount.replace(/\s+/g, ""));
+    if (!Number.isFinite(countVal) || countVal < 1 || countVal > 20) {
+      setClientErr("Количество штампов должно быть от 1 до 20");
+      return;
+    }
+    if (!Number.isFinite(amountVal) || amountVal < 0) {
+      setClientErr("Введите корректную сумму в сумах");
+      return;
+    }
     setClientBusy(true);
     setClientErr(null);
     setClientMsg(null);
     try {
       const lookup = String(selectedClient.telegram_id || selectedClient.id);
-      const res = await api.adjustStamps(lookup, delta);
+      const cnt = Math.round(countVal);
+      const amt = Math.round(amountVal);
+      const res = await api.adjustStamps(lookup, delta, cnt, amt);
       setClientMsg(
         delta === 1
-          ? `Добавлен +1 штамп (${res.stamps_count} из ${selectedClient.stamps_target}, подарков: ${res.free_coffees})`
-          : `Списан −1 штамп (${res.stamps_count} из ${selectedClient.stamps_target}, подарков: ${res.free_coffees})`
+          ? `Добавлено +${cnt} ${stampWord(cnt)} (${res.stamps_count} из ${selectedClient.stamps_target}, подарков: ${res.free_coffees})`
+          : `Списано −${cnt} ${stampWord(cnt)} (${res.stamps_count} из ${selectedClient.stamps_target}, подарков: ${res.free_coffees})`
       );
+      setModalCount("1");
+      setModalAmount("0");
       const [freshClient] = await Promise.all([
         api.getShiftClient(selectedClient.id),
         loadShift(),
@@ -164,19 +195,37 @@ export function AdminShift({ onShiftChanged }: Props) {
   const handleAdjust = async (delta: 1 | -1) => {
     const clean = query.trim();
     if (!clean) return;
-    const actionLabel = delta === 1 ? "добавить +1 штамп" : "списать −1 штамп";
-    if (!window.confirm(`Клиент «${clean}»: ${actionLabel}?`)) {
+    const countVal = Number(adjustCount);
+    const amountVal = Number(adjustAmount.replace(/\s+/g, ""));
+    if (!Number.isFinite(countVal) || countVal < 1 || countVal > 20) {
+      setAdjustErr("Количество штампов должно быть от 1 до 20");
+      return;
+    }
+    if (!Number.isFinite(amountVal) || amountVal < 0) {
+      setAdjustErr("Введите корректную сумму в сумах");
+      return;
+    }
+    const cnt = Math.round(countVal);
+    const amt = Math.round(amountVal);
+    const actionLabel =
+      delta === 1
+        ? `добавить +${cnt} ${stampWord(cnt)}`
+        : `списать −${cnt} ${stampWord(cnt)}`;
+    const amtText = amt > 0 ? ` (сумма: ${formatUzs(amt)})` : "";
+    if (!window.confirm(`Клиент «${clean}»: ${actionLabel}${amtText}?`)) {
       return;
     }
     setAdjusting(true);
     setAdjustMsg(null);
     setAdjustErr(null);
     try {
-      const res = await api.adjustStamps(clean, delta);
+      const res = await api.adjustStamps(clean, delta, cnt, amt);
       setAdjustMsg(
         `${res.client_label}: теперь ${res.stamps_count} штамп(ов), бесплатных кофе: ${res.free_coffees}`
       );
       setQuery("");
+      setAdjustCount("1");
+      setAdjustAmount("0");
       await loadShift();
     } catch (err) {
       setAdjustErr(err instanceof Error ? err.message : "Не удалось изменить штампы");
@@ -306,6 +355,46 @@ export function AdminShift({ onShiftChanged }: Props) {
           />
         </label>
 
+        <div className="profile-meta-grid" style={{ marginTop: 10 }}>
+          <label className="field-label">
+            Количество
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={20}
+              className="input"
+              value={adjustCount}
+              onChange={(e) => setAdjustCount(e.target.value)}
+            />
+          </label>
+          <label className="field-label">
+            Сумма (сум)
+            <input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              step={1000}
+              className="input"
+              value={adjustAmount}
+              onChange={(e) => setAdjustAmount(e.target.value)}
+            />
+          </label>
+        </div>
+
+        <div className="chip-row" style={{ marginTop: 8 }}>
+          {QUICK_ADJUST_AMOUNTS.map((val) => (
+            <button
+              key={val}
+              type="button"
+              className={`chip ${Number(adjustAmount) === val ? "active" : ""}`}
+              onClick={() => setAdjustAmount(String(val))}
+            >
+              {val === 0 ? "Без суммы" : `${(val / 1000).toFixed(0)}к`}
+            </button>
+          ))}
+        </div>
+
         <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
           <button
             type="button"
@@ -314,7 +403,7 @@ export function AdminShift({ onShiftChanged }: Props) {
             disabled={adjusting || !query.trim()}
             onClick={() => void handleAdjust(1)}
           >
-            +1 штамп
+            +{parsedAdjustCount} {stampWord(parsedAdjustCount)}
           </button>
           <button
             type="button"
@@ -323,7 +412,7 @@ export function AdminShift({ onShiftChanged }: Props) {
             disabled={adjusting || !query.trim()}
             onClick={() => void handleAdjust(-1)}
           >
-            −1 штамп
+            −{parsedAdjustCount} {stampWord(parsedAdjustCount)}
           </button>
         </div>
       </section>
@@ -464,6 +553,33 @@ export function AdminShift({ onShiftChanged }: Props) {
               </div>
             )}
 
+            <div className="profile-meta-grid">
+              <label className="field-label">
+                Количество
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={20}
+                  className="input"
+                  value={modalCount}
+                  onChange={(e) => setModalCount(e.target.value)}
+                />
+              </label>
+              <label className="field-label">
+                Сумма (сум)
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  step={1000}
+                  className="input"
+                  value={modalAmount}
+                  onChange={(e) => setModalAmount(e.target.value)}
+                />
+              </label>
+            </div>
+
             <div style={{ display: "flex", gap: 8 }}>
               <button
                 type="button"
@@ -472,16 +588,16 @@ export function AdminShift({ onShiftChanged }: Props) {
                 disabled={clientBusy}
                 onClick={() => void handleModalAdjust(1)}
               >
-                {clientBusy ? "..." : "+1 штамп"}
+                {clientBusy ? "..." : `+${parsedModalCount} ${stampWord(parsedModalCount)}`}
               </button>
               <button
                 type="button"
                 className="btn btn-secondary"
                 style={{ flex: 1 }}
-                disabled={clientBusy || selectedClient.stamps_count <= 0}
+                disabled={clientBusy || (selectedClient.stamps_count <= 0 && selectedClient.free_coffees <= 0)}
                 onClick={() => void handleModalAdjust(-1)}
               >
-                {clientBusy ? "..." : "−1 штамп"}
+                {clientBusy ? "..." : `−${parsedModalCount} ${stampWord(parsedModalCount)}`}
               </button>
             </div>
           </div>

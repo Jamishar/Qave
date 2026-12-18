@@ -67,6 +67,7 @@ export interface ActionResult {
   action: "stamp" | "redeem";
   client_id: number;
   stamps_count: number;
+  stamps_added?: number;
   current_cycle_spent_uzs: number;
   free_coffees: number;
   earned_free_coffee: boolean;
@@ -199,6 +200,7 @@ export interface AdjustStampsResult {
   client_label: string;
   stamps_count: number;
   free_coffees: number;
+  stamps_delta?: number;
 }
 
 export interface ShiftClientDetail {

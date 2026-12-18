@@ -65,6 +65,7 @@ class TokenRequest(BaseModel):
 class StampRequest(BaseModel):
     token: UUID
     amount_uzs: int = Field(default=0, ge=0, le=50_000_000)
+    count: int = Field(default=1, ge=1, le=20)
 
 
 class RedeemRequest(BaseModel):
@@ -87,6 +88,7 @@ class ActionResultResponse(BaseModel):
     action: Literal["stamp", "redeem"]
     client_id: int
     stamps_count: int
+    stamps_added: int = 1
     current_cycle_spent_uzs: int = 0
     free_coffees: int
     earned_free_coffee: bool = False
@@ -209,6 +211,8 @@ class ShiftSummaryResponse(BaseModel):
 class AdjustStampsRequest(BaseModel):
     query: str = Field(..., min_length=1, max_length=64)
     delta: Literal[-1, 1]
+    count: int = Field(default=1, ge=1, le=20)
+    amount_uzs: int = Field(default=0, ge=0, le=50_000_000)
 
 
 class AdjustStampsResponse(BaseModel):
@@ -216,6 +220,7 @@ class AdjustStampsResponse(BaseModel):
     client_label: str
     stamps_count: int
     free_coffees: int
+    stamps_delta: int = 1
 
 
 class ShiftClientDetailResponse(BaseModel):

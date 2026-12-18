@@ -112,10 +112,10 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ token }),
     }),
-  addStamp: (token: string, amount_uzs: number) =>
+  addStamp: (token: string, amount_uzs: number, count = 1) =>
     request<ActionResult>("/api/barista/stamp", {
       method: "POST",
-      body: JSON.stringify({ token, amount_uzs }),
+      body: JSON.stringify({ token, amount_uzs, count }),
     }),
   redeemCoffee: (token: string, coupon_id: number) =>
     request<ActionResult>("/api/barista/redeem", {
@@ -182,10 +182,10 @@ export const api = {
     }),
   getShiftClient: (clientId: number) =>
     request<ShiftClientDetail>(`/api/admin/shift/client/${clientId}`),
-  adjustStamps: (query: string, delta: 1 | -1) =>
+  adjustStamps: (query: string, delta: 1 | -1, count = 1, amount_uzs = 0) =>
     request<AdjustStampsResult>("/api/admin/shift/adjust", {
       method: "POST",
-      body: JSON.stringify({ query, delta }),
+      body: JSON.stringify({ query, delta, count, amount_uzs }),
     }),
 
   sendBroadcast: (text: string, image: File | null) => {
