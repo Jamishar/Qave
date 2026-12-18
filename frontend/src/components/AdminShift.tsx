@@ -62,9 +62,14 @@ function formatUzs(amount: number): string {
   return `${amount.toLocaleString("ru-RU")} сум`;
 }
 
-export function AdminShift() {
+interface Props {
+  onShiftChanged?: () => Promise<void>;
+}
+
+export function AdminShift({ onShiftChanged }: Props) {
   const [shift, setShift] = useState<ShiftSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [togglingShift, setTogglingShift] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [query, setQuery] = useState("");
@@ -93,6 +98,29 @@ export function AdminShift() {
   useEffect(() => {
     void loadShift();
   }, [loadShift]);
+
+  const handleToggleShift = async () => {
+    if (!shift) return;
+    const nextOpen = !shift.is_shift_open;
+    const msg = nextOpen
+      ? "Открыть смену? Бариста смогут начислять штампы и списывать купоны."
+      : "Закрыть смену? Сканер бариста будет заблокирован до повторного открытия.";
+    if (!window.confirm(msg)) return;
+
+    setTogglingShift(true);
+    setError(null);
+    try {
+      const updated = await api.setShiftStatus(nextOpen);
+      setShift(updated);
+      if (onShiftChanged) {
+        await onShiftChanged();
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Не удалось изменить статус смены");
+    } finally {
+      setTogglingShift(false);
+    }
+  };
 
   const openClientProfile = async (clientId: number) => {
     setClientLoading(true);
@@ -188,6 +216,52 @@ export function AdminShift() {
         </div>
 
         {error && <div className="alert alert-error">{error}</div>}
+
+        {shift && (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 10,
+              padding: "10px 12px",
+              borderRadius: 12,
+              background: shift.is_shift_open ? "rgba(45, 118, 63, 0.1)" : "rgba(180, 35, 24, 0.1)",
+              border: `1px solid ${
+                shift.is_shift_open ? "rgba(45, 118, 63, 0.32)" : "rgba(180, 35, 24, 0.32)"
+              }`,
+            }}
+          >
+            <div>
+              <div
+                style={{
+                  fontWeight: 700,
+                  fontSize: 14,
+                  color: shift.is_shift_open ? "#1f5c2e" : "#9a1b12",
+                }}
+              >
+                {shift.is_shift_open ? "● Смена открыта" : "○ Смена закрыта"}
+              </div>
+              {shift.shift_updated_by_name && shift.shift_updated_at && (
+                <div className="muted" style={{ fontSize: 11 }}>
+                  {shift.shift_updated_by_name} · {formatDateTime(shift.shift_updated_at)}
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              className={`btn btn-sm ${shift.is_shift_open ? "btn-danger" : "btn-primary"}`}
+              disabled={togglingShift}
+              onClick={() => void handleToggleShift()}
+            >
+              {togglingShift
+                ? "..."
+                : shift.is_shift_open
+                  ? "Закрыть смену"
+                  : "Открыть смену"}
+            </button>
+          </div>
+        )}
 
         {shift ? (
           <div className="stats-grid">

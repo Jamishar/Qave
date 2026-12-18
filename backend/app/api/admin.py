@@ -15,7 +15,7 @@ from sqlalchemy.orm import aliased
 from app.bot.bot import get_bot
 from app.config import Settings, get_settings
 from app.database import async_session_maker, get_db
-from app.models import AutoBroadcastSlot, Broadcast, InviteToken, RewardCoupon, RewardTier, Transaction, User
+from app.models import AutoBroadcastSlot, Broadcast, InviteToken, RewardCoupon, RewardTier, ShiftState, Transaction, User
 from app.schemas import (
     AdjustStampsRequest,
     AdjustStampsResponse,
@@ -37,6 +37,7 @@ from app.schemas import (
     RewardTierItem,
     RewardTierUpdateRequest,
     ShiftClientDetailResponse,
+    ShiftStatusUpdateRequest,
     ShiftSummaryResponse,
     ShiftTransactionItem,
     UsersExportResponse,
@@ -55,6 +56,7 @@ from app.services.loyalty import (
     ensure_default_tiers,
     get_active_coupons,
     get_quarter_key,
+    get_shift_state,
     sync_quarter_spend,
 )
 from app.services.reports import PeriodType, build_period_report, build_report_xlsx
@@ -770,13 +772,40 @@ async def get_shift_summary(
             )
         )
 
+    shift_state = await get_shift_state(db)
+    shift_actor_name: str | None = None
+    if shift_state.updated_by is not None:
+        shift_actor = (
+            await db.execute(select(User).where(User.id == shift_state.updated_by))
+        ).scalar_one_or_none()
+        if shift_actor is not None:
+            shift_actor_name = shift_actor.barista_name or _display_name(shift_actor)
+
     return ShiftSummaryResponse(
+        is_shift_open=shift_state.is_open,
+        shift_updated_by_name=shift_actor_name,
+        shift_updated_at=shift_state.updated_at,
         today_stamps=today_stamps,
         today_redeems=today_redeems,
         today_adjust_plus=today_adjust_plus,
         today_adjust_minus=today_adjust_minus,
         transactions=items,
     )
+
+
+@router.put("/shift/status", response_model=ShiftSummaryResponse)
+async def set_shift_status(
+    payload: ShiftStatusUpdateRequest,
+    actor: User = Depends(staff_manager),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> ShiftSummaryResponse:
+    shift_state = await get_shift_state(db)
+    shift_state.is_open = payload.is_open
+    shift_state.updated_by = actor.id
+    shift_state.updated_at = datetime.now(timezone.utc)
+    await db.commit()
+    return await get_shift_summary(_actor=actor, db=db, settings=settings)
 
 
 @router.post("/shift/adjust", response_model=AdjustStampsResponse)

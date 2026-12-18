@@ -18,7 +18,7 @@ from app.security import require_roles
 from app.services.loyalty import (
     STAMPS_TARGET,
     apply_stamp,
-    ensure_shift_open,
+    ensure_shift_open_db,
     get_active_coupons,
     redeem_coupon,
     scan_qr_token,
@@ -37,7 +37,7 @@ async def scan_qr(
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> ScannedClientResponse:
-    ensure_shift_open(settings.tz)
+    await ensure_shift_open_db(db)
     client = await scan_qr_token(db, payload.token)
     if sync_quarter_spend(client, settings.tz):
         await db.commit()
@@ -70,7 +70,7 @@ async def stamp_client(
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> ActionResultResponse:
-    ensure_shift_open(settings.tz)
+    await ensure_shift_open_db(db)
     client, earned_tier = await apply_stamp(
         db, payload.token, barista, payload.amount_uzs, tz=settings.tz
     )
@@ -109,7 +109,7 @@ async def redeem_client(
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> ActionResultResponse:
-    ensure_shift_open(settings.tz)
+    await ensure_shift_open_db(db)
     client, tier_info, remaining = await redeem_coupon(db, payload.token, barista, payload.coupon_id)
     await notify_coupon_redeemed(
         bot=get_bot(),

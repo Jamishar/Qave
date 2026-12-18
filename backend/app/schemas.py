@@ -191,7 +191,14 @@ class ShiftTransactionItem(BaseModel):
     created_at: datetime
 
 
+class ShiftStatusUpdateRequest(BaseModel):
+    is_open: bool
+
+
 class ShiftSummaryResponse(BaseModel):
+    is_shift_open: bool = True
+    shift_updated_by_name: str | None = None
+    shift_updated_at: datetime | None = None
     today_stamps: int
     today_redeems: int
     today_adjust_plus: int = 0

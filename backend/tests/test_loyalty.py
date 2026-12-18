@@ -12,9 +12,11 @@ from app.models import QRToken, RewardTier, Transaction, User
 from app.services.loyalty import (
     apply_stamp,
     ensure_default_tiers,
+    ensure_shift_open_db,
     get_active_coupons,
     get_quarter_key,
-    is_shift_open,
+    get_shift_state,
+    is_shift_open_db,
     issue_qr_token,
     redeem_coupon,
     scan_qr_token,
@@ -187,9 +189,21 @@ async def test_qr_cleanup_keeps_single_active_token(db_session: AsyncSession):
     assert qr1.token != qr2.token
 
 
-def test_shift_hours_tashkent():
-    tz = ZoneInfo("Asia/Tashkent")
-    assert is_shift_open(tz, now_utc=datetime(2026, 12, 8, 2, 59, tzinfo=timezone.utc)) is False
-    assert is_shift_open(tz, now_utc=datetime(2026, 12, 8, 3, 0, tzinfo=timezone.utc)) is True
-    assert is_shift_open(tz, now_utc=datetime(2026, 12, 8, 17, 59, tzinfo=timezone.utc)) is True
-    assert is_shift_open(tz, now_utc=datetime(2026, 12, 8, 18, 0, tzinfo=timezone.utc)) is False
+@pytest.mark.asyncio
+async def test_manual_shift_open_close(db_session: AsyncSession):
+    assert await is_shift_open_db(db_session) is True
+    await ensure_shift_open_db(db_session)
+
+    state = await get_shift_state(db_session)
+    state.is_open = False
+    await db_session.commit()
+
+    assert await is_shift_open_db(db_session) is False
+    with pytest.raises(HTTPException) as exc_info:
+        await ensure_shift_open_db(db_session)
+    assert exc_info.value.status_code == 403
+
+    state.is_open = True
+    await db_session.commit()
+    assert await is_shift_open_db(db_session) is True
+    await ensure_shift_open_db(db_session)

@@ -175,6 +175,11 @@ export const api = {
     request<void>(`/api/admin/baristas/${userId}`, { method: "DELETE" }),
 
   getShift: () => request<ShiftSummary>("/api/admin/shift"),
+  setShiftStatus: (is_open: boolean) =>
+    request<ShiftSummary>("/api/admin/shift/status", {
+      method: "PUT",
+      body: JSON.stringify({ is_open }),
+    }),
   getShiftClient: (clientId: number) =>
     request<ShiftClientDetail>(`/api/admin/shift/client/${clientId}`),
   adjustStamps: (query: string, delta: 1 | -1) =>

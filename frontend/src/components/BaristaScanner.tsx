@@ -11,9 +11,10 @@ function formatUzs(amount: number): string {
 
 interface Props {
   isShiftOpen: boolean;
+  onRefreshShift?: () => Promise<void>;
 }
 
-export function BaristaScanner({ isShiftOpen }: Props) {
+export function BaristaScanner({ isShiftOpen, onRefreshShift }: Props) {
   const [activeToken, setActiveToken] = useState<string | null>(null);
   const [client, setClient] = useState<ScannedClient | null>(null);
   const [amountInput, setAmountInput] = useState<string>("30000");
@@ -26,11 +27,20 @@ export function BaristaScanner({ isShiftOpen }: Props) {
       <section className="card">
         <h2 className="card-title">Сканер бариста</h2>
         <div className="alert alert-error">
-          <b>Кофейня закрыта.</b> Смена работает с <b>08:00 до 23:00</b> (время Ташкента).
+          <b>Смена закрыта.</b> Начисление штампов и списание купонов сейчас недоступны.
         </div>
         <p className="muted">
-          Начисление штампов и списание купонов автоматически откроются в 08:00.
+          Попросите менеджера, директора или администратора открыть смену в разделе «Смена».
         </p>
+        {onRefreshShift && (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => void onRefreshShift()}
+          >
+            Проверить статус смены
+          </button>
+        )}
       </section>
     );
   }

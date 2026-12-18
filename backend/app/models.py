@@ -166,3 +166,12 @@ class AutoBroadcastSlot(Base):
     updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_sent_date: Mapped[str | None] = mapped_column(String(10), nullable=True)  # 'YYYY-MM-DD'
+
+
+class ShiftState(Base):
+    __tablename__ = "shift_state"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    is_open: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
+    updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -6,11 +6,9 @@ from fastapi import HTTPException, status
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import QRToken, RewardCoupon, RewardTier, Transaction, User
+from app.models import QRToken, RewardCoupon, RewardTier, ShiftState, Transaction, User
 
 STAMPS_TARGET = 6
-SHIFT_START_HOUR = 8
-SHIFT_END_HOUR = 23
 
 DEFAULT_TIERS = (
     (1, 0, "Базовый", "Эспрессо / Американо"),
@@ -53,16 +51,25 @@ def sync_quarter_spend(
     return False
 
 
-def is_shift_open(tz: ZoneInfo, now_utc: datetime | None = None) -> bool:
-    now_local = (_as_utc(now_utc) if now_utc else datetime.now(timezone.utc)).astimezone(tz)
-    return SHIFT_START_HOUR <= now_local.hour < SHIFT_END_HOUR
+async def get_shift_state(db: AsyncSession) -> ShiftState:
+    state = (await db.execute(select(ShiftState).where(ShiftState.id == 1))).scalar_one_or_none()
+    if state is None:
+        state = ShiftState(id=1, is_open=True)
+        db.add(state)
+        await db.commit()
+        await db.refresh(state)
+    return state
 
 
-def ensure_shift_open(tz: ZoneInfo, now_utc: datetime | None = None) -> None:
-    if not is_shift_open(tz, now_utc=now_utc):
+async def is_shift_open_db(db: AsyncSession) -> bool:
+    return (await get_shift_state(db)).is_open
+
+
+async def ensure_shift_open_db(db: AsyncSession) -> None:
+    if not await is_shift_open_db(db):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Кофейня закрыта, смена работает с 08:00 до 23:00",
+            detail="Смена закрыта. Попросите менеджера открыть смену в разделе «Смена».",
         )
 
 

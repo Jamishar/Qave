@@ -191,7 +191,12 @@ export function App() {
       )}
       {view === "card" && clientTab === "history" && <HistoryScreen />}
       {view === "card" && clientTab === "profile" && <ProfileScreen profile={profile} />}
-      {view === "scanner" && isBarista && <BaristaScanner isShiftOpen={profile.is_shift_open} />}
+      {view === "scanner" && isBarista && (
+        <BaristaScanner
+          isShiftOpen={profile.is_shift_open}
+          onRefreshShift={() => loadProfile(false)}
+        />
+      )}
       {view === "admin" && isAdminOrManager && (
         <AdminPanel
           role={
@@ -201,6 +206,7 @@ export function App() {
                 ? "director"
                 : "manager"
           }
+          onShiftChanged={() => loadProfile(false)}
         />
       )}
 

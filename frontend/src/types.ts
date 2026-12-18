@@ -184,6 +184,9 @@ export interface ShiftTransactionItem {
 }
 
 export interface ShiftSummary {
+  is_shift_open: boolean;
+  shift_updated_by_name: string | null;
+  shift_updated_at: string | null;
   today_stamps: number;
   today_redeems: number;
   today_adjust_plus: number;

@@ -19,7 +19,7 @@ from app.services.loyalty import (
     STAMPS_TARGET,
     ensure_default_tiers,
     get_active_coupons,
-    is_shift_open,
+    is_shift_open_db,
     issue_qr_token,
     sync_quarter_spend,
 )
@@ -71,7 +71,7 @@ async def get_me(
             )
             for t in tiers
         ],
-        is_shift_open=is_shift_open(settings.tz),
+        is_shift_open=await is_shift_open_db(db),
         coffee_shop_name=settings.coffee_shop_name,
     )
 

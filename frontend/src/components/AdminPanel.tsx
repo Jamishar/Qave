@@ -11,9 +11,10 @@ type StatsSubView = "summary" | "database" | "tiers";
 
 interface Props {
   role: "admin" | "director" | "manager";
+  onShiftChanged?: () => Promise<void>;
 }
 
-export function AdminPanel({ role }: Props) {
+export function AdminPanel({ role, onShiftChanged }: Props) {
   const hasFullAdmin = role === "admin" || role === "director";
   const [tab, setTab] = useState<AdminTab>(hasFullAdmin ? "stats" : "shift");
   const [statsView, setStatsView] = useState<StatsSubView>("summary");
@@ -70,7 +71,7 @@ export function AdminPanel({ role }: Props) {
             onOpenTiers={() => setStatsView("tiers")}
           />
         ))}
-      {tab === "shift" && <AdminShift />}
+      {tab === "shift" && <AdminShift onShiftChanged={onShiftChanged} />}
       {tab === "staff" && <AdminStaff currentRole={role} />}
       {tab === "broadcast" && <AdminBroadcast currentRole={role} />}
     </>
